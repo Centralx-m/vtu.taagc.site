@@ -89,87 +89,149 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-      children: [
-        Row(
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, authSnapshot) {
+        final user = authSnapshot.data;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
           children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: const Color(0xFF10243A),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(Icons.bolt, color: Color(0xFF42D6BE), size: 28),
+            Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10243A),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(Icons.bolt, color: Color(0xFF42D6BE), size: 28),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('TAAGC', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                      Text('DIGITAL SERVICES', style: TextStyle(fontSize: 10, letterSpacing: 1.5, color: Colors.black54, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => showNotice(context, 'Notifications will be available in a future release.'),
+                  icon: const Icon(Icons.notifications_none_rounded),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('TAAGC', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
-                  Text('DIGITAL SERVICES', style: TextStyle(fontSize: 10, letterSpacing: 1.5, color: Colors.black54, fontWeight: FontWeight.w600)),
-                ],
+            const SizedBox(height: 22),
+            if (user == null)
+              const _WelcomeCard(name: 'Customer')
+            else
+              StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                stream: FirebaseFirestore.instance.collection('customers').doc(user.uid).snapshots(),
+                builder: (context, profileSnapshot) {
+                  final profile = profileSnapshot.data?.data();
+                  final fullName = (profile?['fullName'] as String?)?.trim();
+                  final name = (fullName != null && fullName.isNotEmpty)
+                      ? fullName.split(' ').first
+                      : (user.displayName?.trim().isNotEmpty == true
+                          ? user.displayName!.trim().split(' ').first
+                          : 'Customer');
+                  return _WelcomeCard(name: name);
+                },
+              ),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(17),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE3F5F1),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF087E70)),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Wallet', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                          SizedBox(height: 3),
+                          Text('Wallet services are not activated yet.', style: TextStyle(color: Colors.black54, fontSize: 11)),
+                        ],
+                      ),
+                    ),
+                    const Text('Coming soon', style: TextStyle(color: Color(0xFF087E70), fontWeight: FontWeight.w700, fontSize: 11)),
+                  ],
+                ),
               ),
             ),
-            IconButton(
-              onPressed: () => showNotice(context, 'Notifications will be available in a future release.'),
-              icon: const Icon(Icons.notifications_none_rounded),
+            const SizedBox(height: 24),
+            const SectionHeading(title: 'Quick services', action: 'View all'),
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.45,
+              children: const [
+                ServiceTile(title: 'Buy Airtime', subtitle: 'Top up any network', icon: Icons.phone_android, color: Color(0xFFDCF7F0)),
+                ServiceTile(title: 'Buy Data', subtitle: 'Data bundles', icon: Icons.wifi, color: Color(0xFFE5EEFF)),
+                ServiceTile(title: 'Electricity', subtitle: 'Pay utility bills', icon: Icons.bolt, color: Color(0xFFFFF1D8)),
+                ServiceTile(title: 'TV Subscription', subtitle: 'Renew your package', icon: Icons.live_tv, color: Color(0xFFF1E8FF)),
+              ],
+            ),
+            const SizedBox(height: 22),
+            const SectionHeading(title: 'Platform status'),
+            const SizedBox(height: 10),
+            const Card(
+              child: ListTile(
+                leading: CircleAvatar(backgroundColor: Color(0xFFE1F6F0), child: Icon(Icons.science_outlined, color: Color(0xFF008A75))),
+                title: Text('Test version', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('Live payments, wallet funding and provider transactions are not enabled.'),
+                isThreeLine: true,
+              ),
             ),
           ],
+        );
+      },
+    );
+  }
+}
+
+class _WelcomeCard extends StatelessWidget {
+  final String name;
+  const _WelcomeCard({required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF10243A), Color(0xFF174B5A)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-        const SizedBox(height: 26),
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF10243A), Color(0xFF174B5A)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('WELCOME', style: TextStyle(color: Color(0xFF9DE8DC), fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5)),
-              SizedBox(height: 8),
-              Text('Everyday services,\none simple platform.', style: TextStyle(color: Colors.white, fontSize: 24, height: 1.2, fontWeight: FontWeight.w800)),
-              SizedBox(height: 14),
-              Text('Your digital services hub by TAAGC.', style: TextStyle(color: Colors.white70, fontSize: 13)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        const SectionHeading(title: 'Quick services', action: 'View all'),
-        const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 1.45,
-          children: const [
-            ServiceTile(title: 'Buy Airtime', subtitle: 'Top up any network', icon: Icons.phone_android, color: Color(0xFFDCF7F0)),
-            ServiceTile(title: 'Buy Data', subtitle: 'Data bundles', icon: Icons.wifi, color: Color(0xFFE5EEFF)),
-            ServiceTile(title: 'Electricity', subtitle: 'Pay utility bills', icon: Icons.bolt, color: Color(0xFFFFF1D8)),
-            ServiceTile(title: 'TV Subscription', subtitle: 'Renew your package', icon: Icons.live_tv, color: Color(0xFFF1E8FF)),
-          ],
-        ),
-        const SizedBox(height: 22),
-        const SectionHeading(title: 'Platform status'),
-        const SizedBox(height: 10),
-        Card(
-          child: ListTile(
-            leading: const CircleAvatar(backgroundColor: Color(0xFFE1F6F0), child: Icon(Icons.science_outlined, color: Color(0xFF008A75))),
-            title: const Text('Test version', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: const Text('Payments and provider services are not yet connected.'),
-            isThreeLine: true,
-          ),
-        ),
-      ],
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('WELCOME BACK', style: TextStyle(color: Color(0xFF9DE8DC), fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5)),
+          const SizedBox(height: 8),
+          Text(name, style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text('Your digital services hub by TAAGC.', style: TextStyle(color: Colors.white70, fontSize: 13)),
+        ],
+      ),
     );
   }
 }
