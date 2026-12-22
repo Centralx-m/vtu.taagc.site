@@ -1,0 +1,53 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "lib/**"
+      - "pubspec.yaml"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build TAAGC Android test APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android project wrapper
+        run: flutter create --platforms=android --project-name=taagc_digital_services build_tmp
+
+      - name: Add application source
+        run: |
+          cp pubspec.yaml build_tmp/pubspec.yaml
+          rm -rf build_tmp/lib
+          cp -R lib build_tmp/lib
+
+      - name: Install dependencies
+        working-directory: build_tmp
+        run: flutter pub get
+
+      - name: Build release APK
+        working-directory: build_tmp
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: taagc-digital-services-android-test-apk
+          path: build_tmp/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
