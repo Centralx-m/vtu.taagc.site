@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
@@ -286,38 +287,121 @@ class ActivityScreen extends StatelessWidget {
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
-
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text('Account', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
-        const SizedBox(height: 20),
-        const Card(
-          child: ListTile(
-            leading: CircleAvatar(backgroundColor: Color(0xFFE3F5F1), child: Icon(Icons.person_outline, color: Color(0xFF087E70))),
-            title: Text('Guest account', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('Registration and secure sign-in are coming next.'),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Column(
-            children: [
-              ListTile(leading: const Icon(Icons.support_agent), title: const Text('Help and support'), trailing: const Icon(Icons.chevron_right), onTap: () => showNotice(context, 'Support contact: admin@taagc.site')),
-              const Divider(height: 1),
-              const ListTile(leading: Icon(Icons.privacy_tip_outlined), title: Text('Privacy and security'), trailing: Icon(Icons.chevron_right)),
-              const Divider(height: 1),
-              const ListTile(leading: Icon(Icons.info_outline), title: Text('About TAAGC Digital Services'), trailing: Icon(Icons.chevron_right)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        const Center(child: Text('A TAAGC company division', style: TextStyle(color: Colors.black45, fontSize: 12))),
-      ],
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        final user = snapshot.data;
+        if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+        if (user == null) {
+          return ListView(padding: const EdgeInsets.all(20), children: [
+            const Text('Account', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
+            const SizedBox(height: 20),
+            const Card(child: ListTile(leading: CircleAvatar(backgroundColor: Color(0xFFE3F5F1), child: Icon(Icons.person_outline, color: Color(0xFF087E70))), title: Text('Welcome to TAAGC', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: Text('Create an account or sign in to access your customer profile.'))),
+            const SizedBox(height: 12),
+            FilledButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthScreen())), icon: const Icon(Icons.person_add_alt_1), label: const Text('Register / Sign in'), style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52))),
+            const SizedBox(height: 20),
+            const Center(child: Text('A TAAGC company division', style: TextStyle(color: Colors.black45, fontSize: 12))),
+          ]);
+        }
+        return ListView(padding: const EdgeInsets.all(20), children: [
+          const Text('Account', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
+          const SizedBox(height: 20),
+          Card(child: ListTile(leading: const CircleAvatar(backgroundColor: Color(0xFFE3F5F1), child: Icon(Icons.person, color: Color(0xFF087E70))), title: Text(user.displayName?.isNotEmpty == true ? user.displayName! : 'Customer account', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(user.email ?? 'Signed in'))),
+          const SizedBox(height: 12),
+          Card(child: Column(children: [
+            ListTile(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(user.emailVerified ? 'Email verified' : 'Email not verified'), subtitle: user.emailVerified ? null : const Text('Check your inbox for a verification link.'), trailing: user.emailVerified ? const Icon(Icons.verified, color: Colors.green) : TextButton(onPressed: () async { try { await user.sendEmailVerification(); if (context.mounted) showNotice(context, 'Verification email sent.'); } on FirebaseAuthException catch (e) { if (context.mounted) showNotice(context, e.message ?? 'Could not send verification email.'); } }, child: const Text('Send'))),
+            const Divider(height: 1),
+            ListTile(leading: const Icon(Icons.support_agent), title: const Text('Help and support'), trailing: const Icon(Icons.chevron_right), onTap: () => showNotice(context, 'Support contact: admin@taagc.site')),
+            const Divider(height: 1),
+            const ListTile(leading: Icon(Icons.privacy_tip_outlined), title: Text('Privacy and security')),
+            const Divider(height: 1),
+            ListTile(leading: const Icon(Icons.logout), title: const Text('Sign out'), onTap: () async { await FirebaseAuth.instance.signOut(); }),
+          ])),
+          const SizedBox(height: 20),
+          const Center(child: Text('A TAAGC company division', style: TextStyle(color: Colors.black45, fontSize: 12))),
+        ]);
+      },
     );
   }
+}
+
+class AuthScreen extends StatefulWidget {
+  const AuthScreen({super.key});
+  @override
+  State<AuthScreen> createState() => _AuthScreenState();
+}
+class _AuthScreenState extends State<AuthScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _register = true, _busy = false, _hidePassword = true;
+  @override
+  void dispose() { _name.dispose(); _email.dispose(); _password.dispose(); super.dispose(); }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _busy = true);
+    try {
+      final auth = FirebaseAuth.instance;
+      if (_register) {
+        final result = await auth.createUserWithEmailAndPassword(email: _email.text.trim(), password: _password.text);
+        final displayName = _name.text.trim();
+        if (displayName.isNotEmpty) await result.user?.updateDisplayName(displayName);
+        await result.user?.sendEmailVerification();
+        if (mounted) showNotice(context, 'Account created. Check your email for verification.');
+      } else {
+        await auth.signInWithEmailAndPassword(email: _email.text.trim(), password: _password.text);
+        if (mounted) showNotice(context, 'You are now signed in.');
+      }
+      if (mounted) Navigator.of(context).pop();
+    } on FirebaseAuthException catch (e) {
+      if (mounted) showNotice(context, e.message ?? 'Authentication failed. Please try again.');
+    } catch (_) {
+      if (mounted) showNotice(context, 'Something went wrong. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resetPassword() async {
+    final address = _email.text.trim();
+    if (!address.contains('@')) { showNotice(context, 'Enter your email address first.'); return; }
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: address);
+      if (mounted) showNotice(context, 'Password reset link sent to your email.');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) showNotice(context, e.message ?? 'Could not send password reset email.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(_register ? 'Create account' : 'Sign in')),
+    body: SafeArea(child: ListView(padding: const EdgeInsets.all(22), children: [
+      const SizedBox(height: 12),
+      const Icon(Icons.bolt, size: 54, color: Color(0xFF00A88F)),
+      const SizedBox(height: 12),
+      Text(_register ? 'Join TAAGC Digital Services' : 'Welcome back', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
+      const SizedBox(height: 8),
+      Text(_register ? 'Create your customer account securely.' : 'Sign in with your registered email and password.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+      const SizedBox(height: 26),
+      Form(key: _formKey, child: Column(children: [
+        if (_register) TextFormField(controller: _name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Full name', prefixIcon: Icon(Icons.person_outline), border: OutlineInputBorder()), validator: (v) => _register && (v == null || v.trim().isEmpty) ? 'Enter your full name.' : null),
+        if (_register) const SizedBox(height: 14),
+        TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, decoration: const InputDecoration(labelText: 'Email address', prefixIcon: Icon(Icons.email_outlined), border: OutlineInputBorder()), validator: (v) => v == null || !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim()) ? 'Enter a valid email address.' : null),
+        const SizedBox(height: 14),
+        TextFormField(controller: _password, obscureText: _hidePassword, decoration: InputDecoration(labelText: 'Password', prefixIcon: const Icon(Icons.lock_outline), border: const OutlineInputBorder(), suffixIcon: IconButton(onPressed: () => setState(() => _hidePassword = !_hidePassword), icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined))), validator: (v) => v == null || v.length < 6 ? 'Password must be at least 6 characters.' : null),
+        if (!_register) Align(alignment: Alignment.centerRight, child: TextButton(onPressed: _resetPassword, child: const Text('Forgot password?'))),
+        const SizedBox(height: 18),
+        FilledButton(onPressed: _busy ? null : _submit, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2)) : Text(_register ? 'Create account' : 'Sign in')),
+      ])),
+      const SizedBox(height: 14),
+      TextButton(onPressed: _busy ? null : () => setState(() => _register = !_register), child: Text(_register ? 'Already registered? Sign in' : 'New customer? Create an account')),
+    ])),
+  );
 }
 
 class EmptyState extends StatelessWidget {
