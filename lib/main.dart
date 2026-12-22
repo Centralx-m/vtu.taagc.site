@@ -340,10 +340,117 @@ class ActivityScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const EmptyState(
-      icon: Icons.receipt_long_outlined,
-      title: 'Your activity will appear here',
-      message: 'Completed transactions will be listed here after secure backend and provider integration.',
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, authSnapshot) {
+        if (authSnapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final user = authSnapshot.data;
+        if (user == null) {
+          return const EmptyState(
+            icon: Icons.lock_outline,
+            title: 'Sign in to view activity',
+            message: 'Your transaction history is private and available only to your account.',
+          );
+        }
+
+        final transactions = FirebaseFirestore.instance
+            .collection('customers')
+            .doc(user.uid)
+            .collection('transactions')
+            .orderBy('createdAt', descending: true);
+
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: transactions.snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return const EmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: 'Activity is temporarily unavailable',
+                message: 'Please try again later. Your account access remains protected.',
+              );
+            }
+            final docs = snapshot.data?.docs ?? [];
+            if (docs.isEmpty) {
+              return const EmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: 'No transactions yet',
+                message: 'When secure provider transactions become available, your receipts and transaction statuses will appear here.',
+              );
+            }
+
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+              children: [
+                const Text('Activity', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
+                const SizedBox(height: 6),
+                const Text('Your transaction history and receipts.', style: TextStyle(color: Colors.black54)),
+                const SizedBox(height: 18),
+                ...docs.map((doc) => _TransactionTile(data: doc.data(), id: doc.id)),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _TransactionTile extends StatelessWidget {
+  final Map<String, dynamic> data;
+  final String id;
+
+  const _TransactionTile({required this.data, required this.id});
+
+  @override
+  Widget build(BuildContext context) {
+    final service = (data['serviceType'] ?? data['service'] ?? 'Service').toString();
+    final reference = (data['reference'] ?? id).toString();
+    final status = (data['status'] ?? 'Pending').toString();
+    final amountValue = data['amount'];
+    final amount = amountValue is num ? amountValue.toStringAsFixed(2) : (amountValue?.toString() ?? '—');
+    final createdAt = data['createdAt'];
+    final date = createdAt is Timestamp
+        ? '${createdAt.toDate().day.toString().padLeft(2, '0')}/${createdAt.toDate().month.toString().padLeft(2, '0')}/${createdAt.toDate().year}'
+        : 'Date unavailable';
+    final normalizedStatus = status.toLowerCase();
+    final isSuccess = normalizedStatus == 'successful' || normalizedStatus == 'success' || normalizedStatus == 'completed';
+    final isFailed = normalizedStatus == 'failed' || normalizedStatus == 'error';
+    final statusColor = isSuccess ? const Color(0xFF087E70) : (isFailed ? const Color(0xFFB42318) : const Color(0xFF9A6700));
+    final statusBackground = isSuccess ? const Color(0xFFE3F5F1) : (isFailed ? const Color(0xFFFEECEB) : const Color(0xFFFFF4D6));
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFE3F5F1),
+          child: Icon(Icons.receipt_long_outlined, color: Color(0xFF087E70)),
+        ),
+        title: Text(service, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Ref: $reference', maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(date),
+              const SizedBox(height: 5),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: statusBackground, borderRadius: BorderRadius.circular(20)),
+                child: Text(status, style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ),
+        trailing: Text('₦$amount', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
+        isThreeLine: true,
+      ),
     );
   }
 }
