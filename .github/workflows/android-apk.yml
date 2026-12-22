@@ -30,11 +30,32 @@ jobs:
       - name: Generate Android project wrapper
         run: flutter create --platforms=android --org site.taagc --project-name=digitalservices build_tmp
 
-      - name: Add application source
+      - name: Add application source and Firebase configuration
         run: |
           cp pubspec.yaml build_tmp/pubspec.yaml
           rm -rf build_tmp/lib
           cp -R lib build_tmp/lib
+          mkdir -p build_tmp/android/app
+          cp google-services.json build_tmp/android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path("build_tmp/android/settings.gradle.kts")
+          content = settings.read_text()
+          content = content.replace(
+              'id("org.jetbrains.kotlin.android") version ',
+              'id("com.google.gms.google-services") version "4.4.4" apply false\n    id("org.jetbrains.kotlin.android") version ',
+              1
+          )
+          settings.write_text(content)
+          app = Path("build_tmp/android/app/build.gradle.kts")
+          content = app.read_text()
+          content = content.replace(
+              'plugins {',
+              'plugins {\n    id("com.google.gms.google-services")',
+              1
+          )
+          app.write_text(content)
+          PY
 
       - name: Install dependencies
         working-directory: build_tmp
