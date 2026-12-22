@@ -436,15 +436,19 @@ class EmptyState extends StatelessWidget {
 
 Future<void> saveCustomerProfile(User user, {String? displayName}) async {
   final profile = FirebaseFirestore.instance.collection('customers').doc(user.uid);
-  await profile.set({
+  final existing = await profile.get();
+  final data = <String, dynamic>{
     'uid': user.uid,
     'fullName': (displayName ?? user.displayName ?? '').trim(),
     'email': user.email,
     'emailVerified': user.emailVerified,
-    'accountStatus': 'active',
-    'createdAt': FieldValue.serverTimestamp(),
     'updatedAt': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
+  };
+  if (!existing.exists) {
+    data['accountStatus'] = 'active';
+    data['createdAt'] = FieldValue.serverTimestamp();
+  }
+  await profile.set(data, SetOptions(merge: true));
 }
 
 void showNotice(BuildContext context, String message) {
