@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -350,10 +351,12 @@ class _AuthScreenState extends State<AuthScreen> {
         final result = await auth.createUserWithEmailAndPassword(email: _email.text.trim(), password: _password.text);
         final displayName = _name.text.trim();
         if (displayName.isNotEmpty) await result.user?.updateDisplayName(displayName);
+        await saveCustomerProfile(result.user!, displayName: displayName);
         await result.user?.sendEmailVerification();
         if (mounted) showNotice(context, 'Account created. Check your email for verification.');
       } else {
-        await auth.signInWithEmailAndPassword(email: _email.text.trim(), password: _password.text);
+        final credential = await auth.signInWithEmailAndPassword(email: _email.text.trim(), password: _password.text);
+        if (credential.user != null) await saveCustomerProfile(credential.user!);
         if (mounted) showNotice(context, 'You are now signed in.');
       }
       if (mounted) Navigator.of(context).pop();
@@ -429,6 +432,19 @@ class EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> saveCustomerProfile(User user, {String? displayName}) async {
+  final profile = FirebaseFirestore.instance.collection('customers').doc(user.uid);
+  await profile.set({
+    'uid': user.uid,
+    'fullName': (displayName ?? user.displayName ?? '').trim(),
+    'email': user.email,
+    'emailVerified': user.emailVerified,
+    'accountStatus': 'active',
+    'createdAt': FieldValue.serverTimestamp(),
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
 }
 
 void showNotice(BuildContext context, String message) {
