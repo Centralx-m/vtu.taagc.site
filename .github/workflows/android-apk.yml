@@ -28,7 +28,7 @@ jobs:
           cache: true
 
       - name: Generate Android project wrapper
-        run: flutter create --platforms=android --project-name=taagc_digital_services build_tmp
+        run: flutter create --platforms=android --org site.taagc --project-name=digitalservices build_tmp
 
       - name: Add application source
         run: |
