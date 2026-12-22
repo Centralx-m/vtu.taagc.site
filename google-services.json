@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "635114489796",
+    "project_id": "devadvance",
+    "storage_bucket": "devadvance.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:635114489796:android:a146f544d02caee0870691",
+        "android_client_info": {
+          "package_name": "site.taagc.digitalservices"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB5OLcbZ8qcdinFHopdYzc8oBRsJ4C0tvA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
