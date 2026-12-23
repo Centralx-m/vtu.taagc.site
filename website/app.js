@@ -51,13 +51,51 @@ function toggleServiceFields(){
   $("#recipient-label").textContent=config[2];
   $("#recipient-input").placeholder=config[3];
 }
-function openPage(name){document.querySelectorAll(".nav-btn").forEach(b=>b.classList.toggle("active",b.dataset.page===name));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p.id!=="page-"+name));if(name==="overview"||name==="history")loadHistory();if(name==="notifications")loadNotifications();if(name==="profile")loadProfile()}
+function openPage(name){if(name==="admin"&&!isAdmin)return;document.querySelectorAll(".nav-btn").forEach(b=>b.classList.toggle("active",b.dataset.page===name));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p.id!=="page-"+name));if(name==="overview"||name==="history")loadHistory();if(name==="notifications")loadNotifications();if(name==="profile")loadProfile();if(name==="admin")loadAdminRequests()}
 async function loadProfile(){if(!currentUser)return;const s=await getDoc(doc(db,"customers",currentUser.uid));const d=s.data()||{};$("#profile-form").fullName.value=d.fullName||currentUser.displayName||"";$("#profile-form").email.value=currentUser.email||""}
 function statusLabel(status){return ({received_test_request:"Received · Test mode",pending:"Pending",processing:"Processing",completed:"Completed",failed:"Failed",cancelled:"Cancelled"})[status]||String(status||"Status unavailable").replaceAll("_"," ")}
 function formatRequestDate(value){if(!value)return "Date unavailable";const date=typeof value.toDate==="function"?value.toDate():new Date(value);return Number.isNaN(date.getTime())?"Date unavailable":new Intl.DateTimeFormat("en-NG",{dateStyle:"medium",timeStyle:"short"}).format(date)}
 function requestMarkup(docSnap){const x=docSnap.data();const status=String(x.status||"unknown");return `<div class="list-item request-item"><div class="request-main"><strong>${escapeHtml(x.service||"Service request")}</strong><div class="small">${escapeHtml(x.recipient||"")} · ${escapeHtml(formatRequestDate(x.createdAt))}</div><div class="small request-reference">Ref: ${escapeHtml(docSnap.id)}</div></div><div class="request-side"><strong>₦${Number(x.amount||0).toLocaleString("en-NG")}</strong><span class="request-status status-${escapeHtml(status)}">${escapeHtml(statusLabel(status))}</span><button class="btn ghost view-request" type="button" data-request-id="${escapeHtml(docSnap.id)}">View details</button></div></div>`}
 async function loadHistory(){const el=$("#history-list");el.textContent="Loading…";try{const q=query(collection(db,"customers",currentUser.uid,"serviceRequests"),orderBy("createdAt","desc"),limit(30));const snap=await getDocs(q);el.innerHTML=snap.empty?"No service requests yet.":snap.docs.map(requestMarkup).join("");const count=$("#dashboard-request-count");if(count)count.textContent=String(snap.size);const pending=$("#dashboard-pending-count");if(pending)pending.textContent=String(snap.docs.filter(d=>["pending","processing","received_test_request"].includes(d.data().status)).length);const latest=$("#dashboard-latest");if(latest)latest.innerHTML=snap.empty?"No requests submitted yet.":snap.docs.slice(0,3).map(requestMarkup).join("")}catch(e){el.textContent=errorText(e);const latest=$("#dashboard-latest");if(latest)latest.textContent="Activity summary is temporarily unavailable."}}
-$("#notification-list").addEventListener("click",async e=>{const button=e.target.closest("[data-notification-id]");if(!button||!currentUser)return;button.disabled=true;try{await updateDoc(doc(db,"customers",currentUser.uid,"notifications",button.dataset.notificationId),{isRead:true,readAt:serverTimestamp()});await loadNotifications()}catch(err){button.disabled=false;show($("#notification-list"),errorText(err),"error")}});
+
+let isAdmin=false;
+const ADMIN_STATUSES=["pending","processing","completed","failed","cancelled"];
+function adminStatusOptions(selected){
+  return ADMIN_STATUSES.map(status=>`<option value="${status}" ${selected===status?"selected":""}>${escapeHtml(statusLabel(status))}</option>`).join("");
+}
+async function loadAdminRequests(){
+  if(!currentUser||!isAdmin)return;
+  const list=$("#admin-request-list");list.textContent="Loading requests…";
+  const message=$("#admin-message");message.classList.add("hidden");
+  try{
+    const call=httpsCallable(functions,"listAdminServiceRequests");
+    const result=await call({limit:40,status:$("#admin-status-filter").value});
+    const requests=result.data.requests||[];
+    list.innerHTML=requests.length?requests.map(item=>`
+      <article class="admin-request" data-admin-request="${escapeHtml(item.requestId)}" data-admin-uid="${escapeHtml(item.uid)}">
+        <div class="admin-request-summary">
+          <div><strong>${escapeHtml(item.service||"Service request")}</strong><div class="small muted">${escapeHtml(item.recipient||"")} · ${escapeHtml(formatRequestDate(item.createdAt))}</div><div class="small request-reference">Ref: ${escapeHtml(item.requestId)}</div><div class="small request-reference">Customer: ${escapeHtml(item.uid)}</div></div>
+          <div class="admin-request-meta"><strong>₦${Number(item.amount||0).toLocaleString("en-NG")}</strong><span class="request-status">${escapeHtml(statusLabel(item.status))}</span></div>
+        </div>
+        <div class="admin-update-row"><label>New status<select class="admin-next-status">${adminStatusOptions(item.status)}</select></label><label>Internal status note<input class="admin-note" maxlength="500" placeholder="Optional note for the status history"></label><button class="btn primary admin-update" type="button">Save status</button></div>
+        <div class="small muted admin-history-count">${Array.isArray(item.statusHistory)?item.statusHistory.length:0} recorded status update(s)</div>
+      </article>`).join(""):"No requests match this filter.";
+  }catch(err){list.textContent=errorText(err)}
+}
+$("#admin-refresh").addEventListener("click",loadAdminRequests);
+$("#admin-status-filter").addEventListener("change",loadAdminRequests);
+$("#admin-request-list").addEventListener("click",async event=>{
+  const button=event.target.closest(".admin-update");if(!button||!isAdmin)return;
+  const card=button.closest("[data-admin-request]");const select=card.querySelector(".admin-next-status");const note=card.querySelector(".admin-note");
+  button.disabled=true;button.textContent="Saving…";
+  try{
+    const call=httpsCallable(functions,"updateAdminServiceRequestStatus");
+    const result=await call({uid:card.dataset.adminUid,requestId:card.dataset.adminRequest,status:select.value,note:note.value.trim()});
+    show($("#admin-message"),result.data.message+" ("+result.data.requestId+")","success");
+    await loadAdminRequests();
+  }catch(err){show($("#admin-message"),errorText(err),"error");button.disabled=false;button.textContent="Save status"}
+});
+\n$("#notification-list").addEventListener("click",async e=>{const button=e.target.closest("[data-notification-id]");if(!button||!currentUser)return;button.disabled=true;try{await updateDoc(doc(db,"customers",currentUser.uid,"notifications",button.dataset.notificationId),{isRead:true,readAt:serverTimestamp()});await loadNotifications()}catch(err){button.disabled=false;show($("#notification-list"),errorText(err),"error")}});
 function detailField(label,value){return `<div class="detail-field"><span class="small muted">${escapeHtml(label)}</span><strong>${escapeHtml(value??"Not provided")}</strong></div>`}
 async function showRequestDetails(requestId){
   if(!currentUser||!requestId)return;
@@ -139,7 +177,7 @@ $("#service-form").addEventListener("submit",e=>{
 });
 $("#support-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button");b.disabled=true;try{await addDoc(collection(db,"customers",currentUser.uid,"supportRequests"),{uid:currentUser.uid,email:currentUser.email,category:f.category.value,subject:f.subject.value.trim(),message:f.message.value.trim(),status:"open",createdAt:serverTimestamp()});show($("#support-message"),"Your support message has been submitted.","success");f.reset()}catch(err){show($("#support-message"),errorText(err),"error")}finally{b.disabled=false}});
 $("#profile-form").addEventListener("submit",async e=>{e.preventDefault();try{const name=e.currentTarget.fullName.value.trim();await updateDoc(doc(db,"customers",currentUser.uid),{fullName:name,updatedAt:serverTimestamp()});await updateProfile(currentUser,{displayName:name});show($("#profile-message"),"Profile updated.","success");$("#welcome-title").textContent="Welcome, "+name}catch(err){show($("#profile-message"),errorText(err),"error")}});
-onAuthStateChanged(auth,async user=>{currentUser=user;const verified=!!user?.emailVerified;$("#auth-view").classList.toggle("hidden",verified);$("#app-view").classList.toggle("hidden",!verified);$("#logout").classList.toggle("hidden",!user);$("#user-label").textContent=user?.email||"";if(user&&!verified){show($("#auth-message"),"Please verify your email address before accessing the customer portal. Check your inbox, then sign in again. You can resend the verification email below.","error");const old=$("#resend-verification");if(old)old.remove();const btn=document.createElement("button");btn.id="resend-verification";btn.className="btn primary full";btn.textContent="Resend verification email";btn.onclick=async()=>{try{await sendEmailVerification(user);show($("#auth-message"),"Verification email sent. Check your inbox and spam folder.","success")}catch(e){show($("#auth-message"),errorText(e),"error")}};$("#auth-message").after(btn);const check=document.createElement("button");check.id="check-verification";check.className="btn ghost full";check.textContent="I have verified my email — check again";check.onclick=async()=>{try{await reload(user);if(user.emailVerified){window.location.reload()}else{show($("#auth-message"),"Email verification is not detected yet. Open the verification link in your inbox, then try again.","error")}}catch(e){show($("#auth-message"),errorText(e),"error")}};btn.after(check)}else if(verified){const old=$("#resend-verification");if(old)old.remove();try{const snap=await getDoc(doc(db,"customers",user.uid));const name=snap.data()?.fullName||user.displayName||"there";$("#welcome-title").textContent="Welcome, "+name;openPage("overview")}catch(e){show($("#auth-message"),errorText(e),"error")}}});
+onAuthStateChanged(auth,async user=>{currentUser=user;isAdmin=false;if(user){try{const token=await user.getIdTokenResult();isAdmin=token.claims.admin===true||token.claims.super_admin===true}catch{isAdmin=false}}$("#admin-nav").classList.toggle("hidden",!isAdmin);const verified=!!user?.emailVerified;$("#auth-view").classList.toggle("hidden",verified);$("#app-view").classList.toggle("hidden",!verified);$("#logout").classList.toggle("hidden",!user);$("#user-label").textContent=user?.email||"";if(user&&!verified){show($("#auth-message"),"Please verify your email address before accessing the customer portal. Check your inbox, then sign in again. You can resend the verification email below.","error");const old=$("#resend-verification");if(old)old.remove();const btn=document.createElement("button");btn.id="resend-verification";btn.className="btn primary full";btn.textContent="Resend verification email";btn.onclick=async()=>{try{await sendEmailVerification(user);show($("#auth-message"),"Verification email sent. Check your inbox and spam folder.","success")}catch(e){show($("#auth-message"),errorText(e),"error")}};$("#auth-message").after(btn);const check=document.createElement("button");check.id="check-verification";check.className="btn ghost full";check.textContent="I have verified my email — check again";check.onclick=async()=>{try{await reload(user);if(user.emailVerified){window.location.reload()}else{show($("#auth-message"),"Email verification is not detected yet. Open the verification link in your inbox, then try again.","error")}}catch(e){show($("#auth-message"),errorText(e),"error")}};btn.after(check)}else if(verified){const old=$("#resend-verification");if(old)old.remove();try{const snap=await getDoc(doc(db,"customers",user.uid));const name=snap.data()?.fullName||user.displayName||"there";$("#welcome-title").textContent="Welcome, "+name;openPage("overview")}catch(e){show($("#auth-message"),errorText(e),"error")}}});
 toggleServiceFields();
 const installButton=$("#install-app");
 let installPrompt=null;
