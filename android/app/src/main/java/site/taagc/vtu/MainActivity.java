@@ -1,6 +1,7 @@
 package site.taagc.vtu;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -56,30 +57,104 @@ public class MainActivity extends Activity {
     }
 
     private void shell(String title) {
-        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(navy);
-        LinearLayout topBar = new LinearLayout(this); topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL); topBar.setPadding(18,8,14,0);
-        TextView brand = txt("🦅  TAAGC  VTU",23,gold,true);
-        topBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        Button bell = new Button(this); bell.setText("🔔"); bell.setTextSize(21);
-        bell.setAllCaps(false); bell.setTextColor(gold); bell.setMinWidth(52);
-        bell.setBackground(shape(panel,gold,18)); bell.setOnClickListener(v->showNotifications());
-        topBar.addView(bell,new LinearLayout.LayoutParams(-2,48));
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(navy);
+
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(12, 8, 14, 4);
+
+        Button menu = new Button(this);
+        menu.setText("☰");
+        menu.setTextSize(25);
+        menu.setAllCaps(false);
+        menu.setTextColor(gold);
+        menu.setMinWidth(52);
+        menu.setBackgroundColor(Color.TRANSPARENT);
+        menu.setOnClickListener(v -> showSidebar());
+        topBar.addView(menu, new LinearLayout.LayoutParams(54, 50));
+
+        LinearLayout brandBlock = new LinearLayout(this);
+        brandBlock.setOrientation(LinearLayout.VERTICAL);
+        TextView brand = txt("🦅  TAAGC VTU", 21, gold, true);
+        brandBlock.addView(brand);
+        TextView tagline = txt("FAST, SECURE & RELIABLE", 9, Color.LTGRAY, true);
+        brandBlock.addView(tagline);
+        topBar.addView(brandBlock, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button bell = new Button(this);
+        bell.setText("🔔");
+        bell.setTextSize(21);
+        bell.setAllCaps(false);
+        bell.setTextColor(gold);
+        bell.setMinWidth(50);
+        bell.setBackground(shape(panel, gold, 18));
+        bell.setOnClickListener(v -> showNotifications());
+        topBar.addView(bell, new LinearLayout.LayoutParams(54, 48));
         root.addView(topBar);
-        TextView tagline = txt("FAST, SECURE & RELIABLE",10,Color.LTGRAY,true); tagline.setPadding(22,0,18,8); root.addView(tagline);
-        TextView heading = txt(title,20,white,true); heading.setPadding(18,5,18,9); root.addView(heading);
-        ScrollView scroll = new ScrollView(this); content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL); content.setPadding(16,8,16,18); scroll.addView(content);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout nav = new LinearLayout(this); nav.setGravity(Gravity.CENTER); nav.setBackgroundColor(Color.rgb(5,23,55));
-        String[] tabs={"⌂\nHome","◷\nActivity","☏\nSupport","●\nProfile"};
-        String[] pages={"Home","Activity","Support","Profile"};
-        for(int i=0;i<tabs.length;i++){ final String page=pages[i]; Button b=new Button(this);
-            b.setText(tabs[i]); b.setTextSize(9); b.setAllCaps(false); b.setTextColor(page.equals(title)?gold:white);
-            b.setBackgroundColor(Color.TRANSPARENT); b.setPadding(0,4,0,4);
-            b.setOnClickListener(v->{ if(page.equals("Home"))showHome();else if(page.equals("Profile"))showProfile();else if(page.equals("Activity"))showActivity();else if(page.equals("Notifications"))showNotifications();else if(page.equals("Support"))showSupport();else showInfo(page);});
-            nav.addView(b,new LinearLayout.LayoutParams(0,-2,1)); }
-        root.addView(nav); setContentView(root);
+
+        if (!"Dashboard".equals(title)) {
+            TextView heading = txt(title, 20, white, true);
+            heading.setPadding(18, 8, 18, 8);
+            root.addView(heading);
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(14, 8, 14, 18);
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER);
+        nav.setPadding(4, 5, 4, 5);
+        nav.setBackgroundColor(Color.rgb(5, 23, 55));
+        String[] labels = {"▦\\nDashboard", "▣\\nWallet", "▤\\nTransactions", "●\\nProfile"};
+        String[] pages = {"Dashboard", "Wallet", "Transactions", "Profile"};
+        for (int i = 0; i < pages.length; i++) {
+            final String page = pages[i];
+            Button item = new Button(this);
+            item.setText(labels[i]);
+            item.setTextSize(10);
+            item.setAllCaps(false);
+            item.setMinHeight(58);
+            item.setTextColor(page.equals(title) ? gold : white);
+            item.setBackgroundColor(Color.TRANSPARENT);
+            item.setPadding(0, 3, 0, 3);
+            item.setOnClickListener(v -> {
+                if (page.equals("Dashboard")) showHome();
+                else if (page.equals("Wallet")) showWallet();
+                else if (page.equals("Transactions")) showActivity();
+                else showProfile();
+            });
+            nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        root.addView(nav);
+        setContentView(root);
+    }
+
+    private void showSidebar() {
+        String[] options = {"Dashboard", "My Wallet", "Transactions", "Notifications", "Customer Support", "Profile", "Sign Out"};
+        new AlertDialog.Builder(this)
+            .setTitle("TAAGC VTU MENU")
+            .setItems(options, (dialog, which) -> {
+                switch (which) {
+                    case 0: showHome(); break;
+                    case 1: showWallet(); break;
+                    case 2: showActivity(); break;
+                    case 3: showNotifications(); break;
+                    case 4: showSupport(); break;
+                    case 5: showProfile(); break;
+                    case 6:
+                        if (auth.getCurrentUser() != null) auth.signOut();
+                        showProfile();
+                        toast("You have signed out.");
+                        break;
+                }
+            }).show();
     }
 
     private LinearLayout card(String title,String detail,int background) {
@@ -131,49 +206,137 @@ public class MainActivity extends Activity {
     }
 
     private void showHome() {
-        shell("Home");
-        FirebaseUser user=auth.getCurrentUser();
-        String account=user==null?"Sign in to access your account":(user.isEmailVerified()?"Verified: "+user.getEmail():"Email verification pending: "+user.getEmail());
-        LinearLayout wallet=new LinearLayout(this);
+        shell("Dashboard");
+        FirebaseUser user = auth.getCurrentUser();
+        String account = user == null ? "Sign in to access your account"
+            : (user.isEmailVerified() ? "Verified customer" : "Email verification pending");
+
+        LinearLayout wallet = new LinearLayout(this);
         wallet.setOrientation(LinearLayout.VERTICAL);
-        wallet.setPadding(20,18,20,18);
-        wallet.setBackground(shape(Color.rgb(8,31,76),gold,24));
+        wallet.setPadding(18, 16, 18, 18);
+        wallet.setBackground(shape(Color.rgb(8, 31, 76), gold, 24));
 
-        TextView walletLabel=txt("MY WALLET  •  TEST BALANCE (LIVE WALLET NOT CONNECTED)",12,Color.LTGRAY,true);
-        wallet.addView(walletLabel);
+        LinearLayout walletTop = new LinearLayout(this);
+        walletTop.setOrientation(LinearLayout.HORIZONTAL);
+        walletTop.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView balance=txt("₦0.00",32,white,true);
-        balance.setPadding(0,8,0,5);
+        Button visibility = new Button(this);
+        visibility.setText("👁");
+        visibility.setTextSize(20);
+        visibility.setAllCaps(false);
+        visibility.setTextColor(gold);
+        visibility.setMinWidth(48);
+        visibility.setBackgroundColor(Color.TRANSPARENT);
+        walletTop.addView(visibility, new LinearLayout.LayoutParams(48, 44));
+
+        TextView walletLabel = txt("TOTAL BALANCE  •  TEST WALLET", 12, Color.LTGRAY, true);
+        walletLabel.setGravity(Gravity.CENTER);
+        walletTop.addView(walletLabel, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Spinner currency = new Spinner(this);
+        ArrayAdapter<String> currencyAdapter = new ArrayAdapter<>(this,
+            android.R.layout.simple_spinner_item, new String[]{"NGN", "USD"});
+        currencyAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        currency.setAdapter(currencyAdapter);
+        currency.setBackground(shape(Color.rgb(24, 48, 83), gold, 12));
+        walletTop.addView(currency, new LinearLayout.LayoutParams(86, 46));
+        wallet.addView(walletTop);
+
+        TextView balance = txt("₦0.00", 34, white, true);
+        balance.setGravity(Gravity.CENTER);
+        balance.setPadding(0, 13, 0, 5);
         wallet.addView(balance);
 
-        TextView accountLine=txt(account,11,Color.LTGRAY,false);
-        accountLine.setMaxLines(2);
-        wallet.addView(accountLine);
+        TextView balanceNote = txt("Wallet balance is not live-connected yet.", 11, Color.LTGRAY, false);
+        balanceNote.setGravity(Gravity.CENTER);
+        wallet.addView(balanceNote);
 
-        Button fund=new Button(this);
-        fund.setText("+   FUND WALLET");
-        fund.setTextSize(14);
-        fund.setAllCaps(false);
-        fund.setTextColor(navy);
-        fund.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        fund.setMinHeight(52);
-        fund.setBackground(shape(gold,0,16));
-        LinearLayout.LayoutParams fundParams=new LinearLayout.LayoutParams(-1,-2);
-        fundParams.setMargins(0,16,0,0);
-        wallet.addView(fund,fundParams);
-        fund.setOnClickListener(v->showService("Wallet Funding","Wallet funding is not active until payment integration is approved."));
+        final boolean[] visible = {true};
+        visibility.setOnClickListener(v -> {
+            visible[0] = !visible[0];
+            String code = currency.getSelectedItem().toString();
+            balance.setText(visible[0] ? (code.equals("USD") ? "$0.00" : "₦0.00") : "••••••••");
+            visibility.setText(visible[0] ? "👁" : "🙈");
+        });
+        currency.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                String code = position == 1 ? "USD" : "NGN";
+                balance.setText(!visible[0] ? "••••••••" : (code.equals("USD") ? "$0.00" : "₦0.00"));
+                balanceNote.setText(code.equals("USD")
+                    ? "USD display selected • FX conversion is not activated."
+                    : "Wallet balance is not live-connected yet.");
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
 
-        LinearLayout.LayoutParams walletParams=new LinearLayout.LayoutParams(-1,-2);
-        walletParams.setMargins(0,0,0,16);
-        content.addView(wallet,walletParams);
+        LinearLayout walletActions = new LinearLayout(this);
+        walletActions.setOrientation(LinearLayout.HORIZONTAL);
+        Button topUp = new Button(this);
+        topUp.setText("＋  TOP UP");
+        topUp.setAllCaps(false);
+        topUp.setTextColor(navy);
+        topUp.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        topUp.setMinHeight(52);
+        topUp.setBackground(shape(gold, 0, 16));
+        topUp.setOnClickListener(v -> showWalletAction("Top Up",
+            "Wallet funding will be enabled after secure payment gateway integration and verification."));
+        Button withdraw = new Button(this);
+        withdraw.setText("↗  WITHDRAW");
+        withdraw.setAllCaps(false);
+        withdraw.setTextColor(gold);
+        withdraw.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        withdraw.setMinHeight(52);
+        withdraw.setBackground(shape(panel, gold, 16));
+        withdraw.setOnClickListener(v -> showWalletAction("Withdraw",
+            "Withdrawals will be enabled after the live wallet ledger, identity checks and payout controls are implemented."));
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1);
+        actionParams.setMargins(4, 14, 4, 0);
+        walletActions.addView(topUp, actionParams);
+        LinearLayout.LayoutParams withdrawParams = new LinearLayout.LayoutParams(0, -2, 1);
+        withdrawParams.setMargins(4, 14, 4, 0);
+        walletActions.addView(withdraw, withdrawParams);
+        wallet.addView(walletActions);
 
-        TextView label=txt("BUY SERVICES",18,gold,true);
-        label.setPadding(3,6,0,10);
-        content.addView(label);
-        serviceRow("☎","Airtime Top-up","Select network and enter phone number","🌐","Data Bundles","Choose a network and data plan");
-        serviceRow("ϟ","Electricity","Select provider and meter details","▣","Cable TV","Choose provider and smartcard number");
-        serviceRow("▣","Wallet Funding","Secure wallet funding options","₦","Money Transfer","Transfer availability requires activation");
-}
+        LinearLayout.LayoutParams walletParams = new LinearLayout.LayoutParams(-1, -2);
+        walletParams.setMargins(0, 0, 0, 18);
+        content.addView(wallet, walletParams);
+
+        TextView servicesTitle = txt("SERVICES", 19, gold, true);
+        servicesTitle.setPadding(3, 3, 0, 10);
+        content.addView(servicesTitle);
+        serviceRow("📱", "Airtime", "Instant mobile airtime", "📶", "Data", "Data bundles");
+        serviceRow("⚡", "Electricity", "Power bill payment", "📺", "Cable TV", "TV subscriptions");
+        serviceRow("🎮", "Betting", "Fund supported betting wallets", "⇄", "Money Transfer", "Send money securely");
+        serviceRow("＋", "Wallet Funding", "Add money to your wallet", "🌐", "Internet", "Internet subscriptions");
+        serviceRow("🎓", "Exam Pins", "Education PIN services", "🎁", "Gift Cards", "Digital gift cards");
+
+        LinearLayout trust = new LinearLayout(this);
+        trust.setOrientation(LinearLayout.VERTICAL);
+        trust.setPadding(16, 14, 16, 14);
+        trust.setBackground(shape(Color.rgb(8, 31, 76), Color.rgb(65, 94, 135), 18));
+        trust.addView(txt("🛡  TAAGC CUSTOMER PROTECTION", 13, gold, true));
+        trust.addView(txt("Track requests and contact support from your account. Only services marked live will process real transactions.", 12, white, false));
+        LinearLayout.LayoutParams trustParams = new LinearLayout.LayoutParams(-1, -2);
+        trustParams.setMargins(0, 4, 0, 8);
+        content.addView(trust, trustParams);
+    }
+
+    private void showWalletAction(String title, String message) {
+        shell("Wallet");
+        card(title.toUpperCase(), message, panel);
+        Button back = action("BACK TO DASHBOARD");
+        back.setOnClickListener(v -> showHome());
+    }
+
+    private void showWallet() {
+        shell("Wallet");
+        card("MY WALLET", "Your available balance and wallet activity will appear here once the secure live wallet ledger is connected.", panel);
+        card("WALLET STATUS", "Test wallet only • No real funds are stored or moved yet.", panel);
+        Button add = action("TOP UP WALLET");
+        add.setOnClickListener(v -> showWalletAction("Top Up", "Secure wallet funding is awaiting payment gateway integration."));
+        Button cashOut = action("WITHDRAW FUNDS");
+        cashOut.setOnClickListener(v -> showWalletAction("Withdraw", "Withdrawals are awaiting live ledger and payout integration."));
+    }
 
     private EditText input(String hint,int type) {
         EditText e=new EditText(this);
@@ -368,7 +531,7 @@ public class MainActivity extends Activity {
         else if(tile.contains("Data")) service="Mobile data";
         else if(tile.contains("Electricity")) service="Electricity";
         else if(tile.contains("Cable")) service="TV subscriptions";
-        else {shell(tile);card(tile.toUpperCase(),hint+" This feature is not active yet.",panel);return;}
+        else {shell(tile);card(tile.toUpperCase(),hint+" This service will only be enabled after its provider API, payment flow and transaction verification are integrated.",panel);Button back=action("BACK TO DASHBOARD");back.setOnClickListener(v->showHome());return;}
 
         shell(tile);
         card(service.toUpperCase(),"Complete the details below to prepare your "+service.toLowerCase()+" request.\n\nTEST MODE: no payment is taken and no provider is contacted.",panel);
@@ -456,7 +619,7 @@ public class MainActivity extends Activity {
     private void showActivity() {
         FirebaseUser user=auth.getCurrentUser();
         if(user==null||!user.isEmailVerified()){showProfile();toast(user==null?"Sign in to view your activity.":"Verify your email to view your activity.");return;}
-        shell("Activity");
+        shell("Transactions");
         card("TRANSACTION HISTORY","Track your VTU requests, amounts and processing status.",panel);
         TextView loading=txt("Loading your transactions…",14,white,false);
         loading.setPadding(4,12,4,12);
