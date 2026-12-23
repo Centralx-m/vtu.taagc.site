@@ -117,9 +117,36 @@ class HomeScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  onPressed: () => showNotice(context, 'Notifications will be available in a future release.'),
-                  icon: const Icon(Icons.notifications_none_rounded),
+                StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: FirebaseAuth.instance.currentUser == null
+                      ? null
+                      : FirebaseFirestore.instance.collection('customers')
+                          .doc(FirebaseAuth.instance.currentUser!.uid)
+                          .collection('notifications')
+                          .orderBy('createdAt', descending: true).limit(50).snapshots(),
+                  builder: (context, snapshot) {
+                    final unread = snapshot.data?.docs.where((doc) => doc.data()['isRead'] != true).length ?? 0;
+                    return IconButton(
+                      tooltip: 'Notifications',
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const NotificationScreen()),
+                      ),
+                      icon: Stack(clipBehavior: Clip.none, children: [
+                        const Icon(Icons.notifications_none_rounded),
+                        if (unread > 0) Positioned(
+                          right: -5, top: -5,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                            decoration: const BoxDecoration(color: Color(0xFFC62828), shape: BoxShape.circle),
+                            child: Text(unread > 9 ? '9+' : '$unread',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                      ]),
+                    );
+                  },
                 ),
               ],
             ),
@@ -562,6 +589,76 @@ class _TransactionTile extends StatelessWidget {
         ),
         trailing: Text('₦$amount', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
         isThreeLine: true,
+      ),
+    );
+  }
+}
+
+class NotificationScreen extends StatelessWidget {
+  const NotificationScreen({super.key});
+
+  String _dateLabel(dynamic value) {
+    if (value is! Timestamp) return 'Just now';
+    final date = value.toDate().toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(date.day)}/${two(date.month)}/${date.year}  ${two(date.hour)}:${two(date.minute)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return Scaffold(appBar: AppBar(title: const Text('Notifications')),
+        body: const EmptyState(icon: Icons.lock_outline, title: 'Sign in to view notifications',
+          message: 'Your notifications are private to your account.'));
+    }
+    final stream = FirebaseFirestore.instance.collection('customers').doc(user.uid)
+        .collection('notifications').orderBy('createdAt', descending: true).limit(50).snapshots();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Notifications')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: stream,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+          if (snapshot.hasError) return const EmptyState(icon: Icons.cloud_off_outlined,
+            title: 'Notifications unavailable', message: 'Please try again later.');
+          final docs = snapshot.data?.docs ?? [];
+          if (docs.isEmpty) return const EmptyState(icon: Icons.notifications_none_rounded,
+            title: 'No notifications yet', message: 'Important account and service updates will appear here.');
+          return ListView.separated(
+            padding: const EdgeInsets.all(16), itemCount: docs.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final doc = docs[index];
+              final data = doc.data();
+              final isRead = data['isRead'] == true;
+              return Card(child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: isRead ? const Color(0xFFECEFF1) : const Color(0xFFE3F5F1),
+                  child: Icon(isRead ? Icons.notifications_none : Icons.notifications_active_outlined,
+                    color: isRead ? Colors.black54 : const Color(0xFF087E70))),
+                title: Text((data['title'] as String?) ?? 'TAAGC update',
+                  style: TextStyle(fontWeight: isRead ? FontWeight.w600 : FontWeight.w800)),
+                subtitle: Padding(padding: const EdgeInsets.only(top: 5),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text((data['body'] as String?) ?? ''),
+                    const SizedBox(height: 6),
+                    Text(_dateLabel(data['createdAt']), style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                  ])),
+                trailing: isRead ? null : const Icon(Icons.circle, size: 9, color: Color(0xFF00A88F)),
+                isThreeLine: true,
+                onTap: isRead ? null : () async {
+                  try {
+                    await doc.reference.update({'isRead': true, 'readAt': FieldValue.serverTimestamp()});
+                  } on FirebaseException {
+                    if (context.mounted) showNotice(context, 'Could not update this notification.');
+                  }
+                },
+              ));
+            },
+          );
+        },
       ),
     );
   }
