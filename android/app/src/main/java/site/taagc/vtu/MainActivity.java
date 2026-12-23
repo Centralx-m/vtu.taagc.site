@@ -138,25 +138,78 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+
     private void showSidebar() {
-        String[] options = {"Dashboard", "My Wallet", "Transactions", "Notifications", "Customer Support", "Profile", "Sign Out"};
-        new AlertDialog.Builder(this)
-            .setTitle("TAAGC VTU MENU")
-            .setItems(options, (dialog, which) -> {
-                switch (which) {
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        LinearLayout glass = new LinearLayout(this);
+        glass.setOrientation(LinearLayout.VERTICAL);
+        glass.setPadding(dp(20), dp(24), dp(20), dp(18));
+        GradientDrawable glassBg = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{Color.argb(245,18,42,77), Color.argb(238,5,18,43)});
+        glassBg.setCornerRadii(new float[]{0,0,dp(28),dp(28),dp(28),dp(28),0,0});
+        glassBg.setStroke(dp(1), Color.argb(190, gold));
+        glass.setBackground(glassBg);
+
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        TextView emblem = txt("🦅  TAAGC VTU", 22, gold, true);
+        brand.addView(emblem);
+        TextView caption = txt("FAST • SECURE • RELIABLE", 10, Color.LTGRAY, true);
+        caption.setPadding(2, dp(4), 0, dp(16));
+        brand.addView(caption);
+        glass.addView(brand);
+
+        String[] names = {"Dashboard", "My Wallet", "Transactions", "Notifications", "Customer Support", "Profile"};
+        String[] icons = {"⌂", "▣", "⇄", "♢", "✉", "◉"};
+        for (int i=0; i<names.length; i++) {
+            final int index=i;
+            LinearLayout item = new LinearLayout(this);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(12), dp(11), dp(10), dp(11));
+            item.setBackground(shape(Color.argb(65,255,255,255), Color.argb(70,gold), 16));
+            TextView icon = txt(icons[i], 22, gold, true);
+            icon.setGravity(Gravity.CENTER);
+            item.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+            TextView name = txt(names[i], 15, white, true);
+            name.setPadding(dp(10),0,0,0);
+            item.addView(name, new LinearLayout.LayoutParams(0,-2,1));
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1,-2);
+            ip.setMargins(0,dp(5),0,dp(5));
+            glass.addView(item,ip);
+            item.setOnClickListener(v -> {
+                dialog.dismiss();
+                switch(index) {
                     case 0: showHome(); break;
                     case 1: showWallet(); break;
                     case 2: showActivity(); break;
                     case 3: showNotifications(); break;
                     case 4: showSupport(); break;
                     case 5: showProfile(); break;
-                    case 6:
-                        if (auth.getCurrentUser() != null) auth.signOut();
-                        showProfile();
-                        toast("You have signed out.");
-                        break;
                 }
-            }).show();
+            });
+        }
+        TextView signOut = txt("⇥   Sign Out", 15, Color.rgb(255,150,150), true);
+        signOut.setPadding(dp(12),dp(15),dp(8),dp(12));
+        glass.addView(signOut);
+        signOut.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (auth.getCurrentUser()!=null) auth.signOut();
+            showProfile();
+            toast("You have signed out.");
+        });
+        dialog.setContentView(glass);
+        android.view.Window window=dialog.getWindow();
+        if(window!=null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams params=window.getAttributes();
+            params.width=dp(310); params.height=-1; params.gravity=Gravity.LEFT|Gravity.CENTER_VERTICAL;
+            params.dimAmount=0.62f; window.setAttributes(params);
+        }
+        dialog.show();
+        if(window!=null) window.setLayout(dp(310),-1);
     }
 
     private LinearLayout card(String title,String detail,int background) {
@@ -531,12 +584,24 @@ public class MainActivity extends Activity {
         e.setHint(hint);
         e.setInputType(type);
         e.setTextColor(white);
-        e.setHintTextColor(Color.LTGRAY);
-        e.setPadding(16,12,16,12);
-        e.setBackground(shape(panel,Color.rgb(80,130,190),16));
+        e.setHintTextColor(Color.rgb(166,183,207));
+        e.setPadding(18,12,18,12);
+        GradientDrawable fieldBg=new GradientDrawable();
+        fieldBg.setColor(Color.rgb(12,34,69));
+        fieldBg.setCornerRadius( dp(16) );
+        fieldBg.setStroke(dp(1),Color.rgb(76,112,159));
+        e.setBackground(fieldBg);
+        e.setSelectAllOnFocus(false);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
-        p.setMargins(0,8,0,8);
+        p.setMargins(0,dp(7),0,dp(9));
         content.addView(e,p);
+        e.setOnFocusChangeListener((v,focused)->{
+            GradientDrawable stateBg=new GradientDrawable();
+            stateBg.setColor(Color.rgb(12,34,69));
+            stateBg.setCornerRadius(dp(16));
+            stateBg.setStroke(dp(focused?2:1),focused?gold:Color.rgb(76,112,159));
+            e.setBackground(stateBg);
+        });
         return e;
     }
     private Button action(String label) {
