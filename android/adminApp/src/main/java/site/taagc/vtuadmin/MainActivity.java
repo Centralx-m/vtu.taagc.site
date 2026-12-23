@@ -117,12 +117,88 @@ public class MainActivity extends Activity {
         serviceQueue.setOnClickListener(v->loadServiceQueue());
         Button supportQueue=button("Customer support inbox");content.addView(supportQueue);
         supportQueue.setOnClickListener(v->loadSupportQueue());
+        if("admin".equals(staffRole)||"super_admin".equals(staffRole)) {
+            Button withdrawals=button("Wallet withdrawal approvals");
+            content.addView(withdrawals);
+            withdrawals.setOnClickListener(v->loadWithdrawalQueue());
+        }
         if("super_admin".equals(staffRole)) {
             Button staff=button("Manage staff access");content.addView(staff);
             staff.setOnClickListener(v->showStaffManagement());
         }
         Button logout=button("Sign out");content.addView(logout);logout.setOnClickListener(v->{auth.signOut();staffRole="";showSignIn();});
         loadServiceQueue();
+    }
+
+
+    private void loadWithdrawalQueue() {
+        if(!("admin".equals(staffRole)||"super_admin".equals(staffRole))) {
+            toast("Only Admin or Super Admin can review withdrawals.");return;
+        }
+        start("Wallet Withdrawal Reviews");
+        panel("PAYOUT CONTROL","Approving a request only authorizes payout processing. It does not send money. Confirm the bank transfer separately before marking any payout complete.");
+        TextView loading=label("Loading withdrawal requests…",14,Color.WHITE,false);content.addView(loading);
+        functions.getHttpsCallable("listAdminWalletWithdrawals").call().addOnCompleteListener(task->{
+            content.removeView(loading);
+            if(!task.isSuccessful()){panel("WITHDRAWAL QUEUE UNAVAILABLE",message(task.getException()));return;}
+            Object raw=((Map<?,?>)task.getResult().getData()).get("requests");
+            if(!(raw instanceof List)||((List<?>)raw).isEmpty()){
+                panel("NO WITHDRAWALS","There are no withdrawal requests awaiting review.");
+            } else {
+                for(Object item:(List<?>)raw) {
+                    if(!(item instanceof Map))continue;
+                    Map<?,?> request=(Map<?,?>)item;
+                    String id=str(request.get("requestId"));
+                    String status=str(request.get("status"));
+                    long minor=request.get("amountMinor") instanceof Number?((Number)request.get("amountMinor")).longValue():0L;
+                    String amount="₦"+String.format(java.util.Locale.US,"%,.2f",minor/100.0);
+                    String details="Amount: "+amount
+                        +"\\nCustomer UID: "+str(request.get("uid"))
+                        +"\\nBank: "+str(request.get("bankName"))
+                        +"\\nAccount name: "+str(request.get("accountName"))
+                        +"\\nAccount number: "+str(request.get("accountNumber"))
+                        +"\\nStatus: "+status
+                        +"\\nReference: "+id
+                        +"\\nSubmitted: "+str(request.get("createdAt"));
+                    panel("WITHDRAWAL REQUEST",details);
+                    if("pending_review".equals(status)) {
+                        EditText note=field("Review note (optional)",false);
+                        Button approve=button("Approve for payout");
+                        content.addView(approve);
+                        approve.setOnClickListener(v->reviewWithdrawal(id,"approve",note,approve));
+                        Button reject=button("Reject and release funds");
+                        content.addView(reject);
+                        reject.setOnClickListener(v->reviewWithdrawal(id,"reject",note,reject));
+                    }
+                }
+            }
+            Button refresh=button("Refresh withdrawal queue");content.addView(refresh);
+            refresh.setOnClickListener(v->loadWithdrawalQueue());
+            Button home=button("Back to dashboard");content.addView(home);
+            home.setOnClickListener(v->showDashboard());
+        });
+    }
+
+    private void reviewWithdrawal(String requestId,String decision,EditText note,Button control) {
+        if(!("admin".equals(staffRole)||"super_admin".equals(staffRole))) {
+            toast("Permission denied.");return;
+        }
+        Map<String,Object> data=new HashMap<>();
+        data.put("requestId",requestId);
+        data.put("decision",decision);
+        data.put("note",note.getText().toString().trim());
+        control.setEnabled(false);control.setText("Saving review…");
+        functions.getHttpsCallable("reviewAdminWalletWithdrawal").call(data).addOnCompleteListener(task->{
+            if(!task.isSuccessful()) {
+                control.setEnabled(true);
+                control.setText(decision.equals("approve")?"Approve for payout":"Reject and release funds");
+                toast("Withdrawal review failed: "+message(task.getException()));return;
+            }
+            toast(decision.equals("approve")
+                ?"Approved for payout processing. No bank transfer was made."
+                :"Request rejected; reserved funds returned to customer wallet.");
+            loadWithdrawalQueue();
+        });
     }
 
     private void showStaffManagement() {
