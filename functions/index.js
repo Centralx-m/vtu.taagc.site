@@ -1,5 +1,5 @@
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 
 initializeApp();
@@ -101,4 +101,105 @@ exports.createTestServiceRequest = onCall(
   },
 );
 
-exports._test = { validateServiceRequest };
+
+const ADMIN_REQUEST_STATUSES = new Set(["pending", "processing", "completed", "failed", "cancelled"]);
+
+function requireAdmin(request) {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Sign in to continue.");
+  }
+  const claims = request.auth.token || {};
+  if (claims.admin !== true && claims.super_admin !== true) {
+    throw new HttpsError("permission-denied", "Administrator access is required.");
+  }
+}
+
+function validateAdminStatusUpdate(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new HttpsError("invalid-argument", "A valid status update is required.");
+  }
+  const uid = typeof data.uid === "string" ? data.uid.trim() : "";
+  const requestId = typeof data.requestId === "string" ? data.requestId.trim() : "";
+  const status = typeof data.status === "string" ? data.status.trim() : "";
+  const note = data.note == null ? "" : String(data.note).trim();
+  if (!uid || uid.length > 128 || !requestId || requestId.length > 150) {
+    throw new HttpsError("invalid-argument", "A valid customer and request reference are required.");
+  }
+  if (!ADMIN_REQUEST_STATUSES.has(status)) {
+    throw new HttpsError("invalid-argument", "Choose a supported request status.");
+  }
+  if (note.length > 500) {
+    throw new HttpsError("invalid-argument", "Status note must be 500 characters or fewer.");
+  }
+  return { uid, requestId, status, note };
+}
+
+exports.listAdminServiceRequests = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requireAdmin(request);
+    const requestedLimit = Number(request.data?.limit || 40);
+    const pageSize = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 40;
+    const statusFilter = typeof request.data?.status === "string" ? request.data.status.trim() : "";
+    if (statusFilter && !ADMIN_REQUEST_STATUSES.has(statusFilter) && statusFilter !== "received_test_request") {
+      throw new HttpsError("invalid-argument", "Unsupported status filter.");
+    }
+    const snapshot = await db.collectionGroup("serviceRequests")
+      .orderBy("createdAt", "desc")
+      .limit(100)
+      .get();
+    const items = snapshot.docs
+      .map((doc) => ({ id: doc.id, uid: doc.ref.parent.parent.id, ...doc.data() }))
+      .filter((item) => !statusFilter || item.status === statusFilter)
+      .slice(0, pageSize)
+      .map((item) => ({
+        requestId: item.id,
+        uid: item.uid,
+        service: item.service || null,
+        recipient: item.recipient || null,
+        amount: item.amount || 0,
+        currency: item.currency || "NGN",
+        network: item.network || null,
+        provider: item.provider || null,
+        meterType: item.meterType || null,
+        status: item.status || "unknown",
+        createdAt: item.createdAt || null,
+        updatedAt: item.updatedAt || null,
+        statusHistory: Array.isArray(item.statusHistory) ? item.statusHistory : [],
+      }));
+    return { requests: items };
+  },
+);
+
+exports.updateAdminServiceRequestStatus = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requireAdmin(request);
+    const update = validateAdminStatusUpdate(request.data);
+    const ref = db.collection("customers").doc(update.uid)
+      .collection("serviceRequests").doc(update.requestId);
+    await db.runTransaction(async (transaction) => {
+      const snap = await transaction.get(ref);
+      if (!snap.exists) {
+        throw new HttpsError("not-found", "The service request was not found.");
+      }
+      const current = snap.data();
+      const history = Array.isArray(current.statusHistory) ? current.statusHistory : [];
+      const entry = {
+        status: update.status,
+        note: update.note || null,
+        at: Timestamp.now(),
+        actorUid: request.auth.uid,
+      };
+      transaction.update(ref, {
+        status: update.status,
+        statusHistory: [...history, entry],
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: request.auth.uid,
+      });
+    });
+    return { requestId: update.requestId, status: update.status, message: "Request status updated." };
+  },
+);
+
+exports._test = { validateServiceRequest, validateAdminStatusUpdate };
