@@ -329,7 +329,119 @@ class ServiceListItem extends StatelessWidget {
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => showNotice(context, '$title is part of the test interface. Live transactions are not enabled.'),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => ServiceRequestScreen(service: title)),
+        ),
+      ),
+    );
+  }
+}
+
+
+class ServiceRequestScreen extends StatefulWidget {
+  final String service;
+  const ServiceRequestScreen({super.key, required this.service});
+
+  @override
+  State<ServiceRequestScreen> createState() => _ServiceRequestScreenState();
+}
+
+class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _recipientController = TextEditingController();
+  final _amountController = TextEditingController();
+  String _network = 'MTN';
+
+  bool get _isUtility => widget.service.toLowerCase().contains('electricity') ||
+      widget.service.toLowerCase().contains('tv');
+
+  String get _recipientLabel {
+    if (widget.service.toLowerCase().contains('electricity')) return 'Meter number';
+    if (widget.service.toLowerCase().contains('tv')) return 'Smartcard / IUC number';
+    return 'Mobile phone number';
+  }
+
+  @override
+  void dispose() {
+    _recipientController.dispose();
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.service)),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Service request preview', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
+          const SizedBox(height: 7),
+          const Text('Enter sample details to preview the request form. Nothing will be purchased or charged.', style: TextStyle(color: Colors.black54)),
+          const SizedBox(height: 20),
+          Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!_isUtility) ...[
+                  const Text('Network', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: _network,
+                    decoration: const InputDecoration(border: OutlineInputBorder()),
+                    items: const ['MTN', 'Airtel', 'Glo', '9mobile'].map((n) => DropdownMenuItem(value: n, child: Text(n))).toList(),
+                    onChanged: (value) => setState(() => _network = value ?? 'MTN'),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                Text(_recipientLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _recipientController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(hintText: 'Enter $_recipientLabel', border: const OutlineInputBorder()),
+                  validator: (value) => value == null || value.trim().length < 6 ? 'Enter a valid number' : null,
+                ),
+                const SizedBox(height: 16),
+                const Text('Amount (₦)', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _amountController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(hintText: 'Enter amount', border: OutlineInputBorder()),
+                  validator: (value) {
+                    final amount = num.tryParse(value ?? '');
+                    return amount == null || amount <= 0 ? 'Enter a valid amount' : null;
+                  },
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () {
+                    if (!_formKey.currentState!.validate()) return;
+                    showDialog<void>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('Preview only'),
+                        content: const Text('Your details passed the form checks. This is a test interface: no transaction was created, no provider was contacted and no payment was taken.'),
+                        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+                      ),
+                    );
+                  },
+                  child: const Text('Preview request'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.info_outline, color: Color(0xFF087E70)),
+              title: Text('Test mode'),
+              subtitle: Text('Live provider connection, payment and transaction processing are disabled.'),
+            ),
+          ),
+        ],
       ),
     );
   }
