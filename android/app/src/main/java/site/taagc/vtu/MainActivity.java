@@ -807,6 +807,8 @@ public class MainActivity extends Activity {
         shell("Transactions");
         card("TRANSACTION HISTORY","Wallet funding and VTU service requests are shown separately with their own references and statuses.",panel);
 
+        loadMyWithdrawalHistory();
+
         TextView walletLoading=txt("Loading wallet transactions…",14,white,false);
         walletLoading.setPadding(4,10,4,8);
         content.addView(walletLoading);
@@ -937,6 +939,61 @@ public class MainActivity extends Activity {
             });
     }
 
+
+
+    private void loadMyWithdrawalHistory() {
+        TextView heading=txt("WITHDRAWAL REQUESTS",12,gold,true);
+        heading.setPadding(3,14,3,10);
+        content.addView(heading);
+        TextView loading=txt("Loading withdrawal status…",13,Color.LTGRAY,false);
+        content.addView(loading);
+        FirebaseFunctions.getInstance("europe-west1").getHttpsCallable("listMyWalletWithdrawals")
+            .call().addOnCompleteListener(task->{
+                content.removeView(loading);
+                if(!task.isSuccessful()||task.getResult()==null||!(task.getResult().getData() instanceof Map)){
+                    card("WITHDRAWAL HISTORY UNAVAILABLE","Unable to load withdrawal requests. Please retry.",panel);
+                    Button retry=action("RETRY WITHDRAWAL HISTORY");
+                    retry.setOnClickListener(v->showActivity());
+                    return;
+                }
+                Object raw=((Map<?,?>)task.getResult().getData()).get("requests");
+                if(!(raw instanceof java.util.List)||((java.util.List<?>)raw).isEmpty()){
+                    card("NO WITHDRAWAL REQUESTS","Your wallet withdrawal requests and review status will appear here.",panel);
+                    return;
+                }
+                for(Object value:(java.util.List<?>)raw){
+                    if(!(value instanceof Map))continue;
+                    Map<?,?> item=(Map<?,?>)value;
+                    String status=String.valueOf(item.get("status")==null?"pending_review":item.get("status"));
+                    String bank=String.valueOf(item.get("bankName")==null?"Bank not specified":item.get("bankName"));
+                    String reference=String.valueOf(item.get("requestId")==null?"—":item.get("requestId"));
+                    String note=String.valueOf(item.get("reviewNote")==null?"":item.get("reviewNote"));
+                    long minor=item.get("amountMinor") instanceof Number?((Number)item.get("amountMinor")).longValue():0L;
+                    String amount="₦"+String.format(Locale.US,"%,.2f",minor/100.0);
+                    int color=status.equals("rejected")?Color.rgb(245,105,105):
+                        status.equals("approved_pending_payout")?Color.rgb(65,190,125):gold;
+                    LinearLayout cardView=new LinearLayout(this);
+                    cardView.setOrientation(LinearLayout.VERTICAL);
+                    cardView.setPadding(16,14,16,14);
+                    cardView.setBackground(shape(Color.rgb(8,31,76),Color.rgb(47,83,137),20));
+                    cardView.addView(txt(amount,23,gold,true));
+                    TextView state=txt("● "+status.replace('_',' ').toUpperCase(Locale.US),12,color,true);
+                    state.setPadding(0,7,0,7);
+                    cardView.addView(state);
+                    cardView.addView(txt("Bank: "+bank,12,Color.LTGRAY,false));
+                    cardView.addView(txt("Reference: "+reference,10,Color.LTGRAY,false));
+                    if(!note.isEmpty())cardView.addView(txt("Review note: "+note,11,Color.LTGRAY,false));
+                    if(status.equals("approved_pending_payout")){
+                        cardView.addView(txt("Approved for payout processing. Bank transfer is not yet confirmed.",11,gold,false));
+                    } else if(status.equals("pending_review")){
+                        cardView.addView(txt("Your funds are reserved while TAAGC reviews this request.",11,Color.LTGRAY,false));
+                    }
+                    LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+                    params.setMargins(0,0,0,10);
+                    content.addView(cardView,params);
+                }
+            });
+    }
 
     private void showNotifications() {
         FirebaseUser user=auth.getCurrentUser();
