@@ -85,3 +85,18 @@
 .review-warning{padding:13px 14px;border:1px solid #806a3e;border-radius:10px;background:#382d1c;color:#f4d99e;font-size:12px}
 .review-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:18px}
 @media(max-width:480px){.review-actions{display:grid;grid-template-columns:1fr}.review-actions .btn{width:100%}.review-details{grid-template-columns:1fr;gap:0}.review-details dt{padding-bottom:2px;border-bottom:0}.review-details dd{padding-top:3px}}
+
+
+/* Customer request details and status timeline */
+.request-detail{max-width:850px;margin-top:18px;scroll-margin-top:95px}
+.request-detail .section-head{align-items:center;gap:12px;flex-wrap:wrap}
+.request-detail h3{margin:4px 0 0;font-size:22px}
+.request-detail h4{margin:24px 0 10px}
+.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.detail-field{display:grid;gap:4px;padding:13px;border:1px solid var(--line);border-radius:10px;background:#07152a;min-width:0}
+.detail-field strong{overflow-wrap:anywhere}
+.status-timeline{list-style:none;margin:0;padding:0 0 0 14px;border-left:1px solid #806a42}
+.status-timeline li{position:relative;padding:0 0 18px 18px;display:grid;gap:4px}
+.status-timeline li:before{content:"";position:absolute;left:-19px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px #d8b66b20}
+.view-request{padding:7px 10px;font-size:11px;white-space:nowrap}
+@media(max-width:520px){.detail-grid{grid-template-columns:1fr}.request-detail .section-head .btn{width:100%}}
