@@ -706,6 +706,82 @@ exports.reviewAdminWalletWithdrawal = onCall(
   },
 );
 
+
+exports.completeAdminWalletWithdrawal = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requirePermission(request, "withdrawals:review");
+    const requestId = typeof request.data?.requestId === "string" ? request.data.requestId.trim() : "";
+    const outcome = typeof request.data?.outcome === "string" ? request.data.outcome.trim() : "";
+    const transferReference = typeof request.data?.transferReference === "string"
+      ? request.data.transferReference.trim() : "";
+    const note = typeof request.data?.note === "string" ? request.data.note.trim() : "";
+    if (!requestId || requestId.length > 150 || !["paid", "failed"].includes(outcome)
+        || transferReference.length > 120 || note.length > 500
+        || (outcome === "paid" && transferReference.length < 3)) {
+      throw new HttpsError("invalid-argument",
+        "Provide a valid request, payout result, and transfer reference for completed payments.");
+    }
+    const withdrawalRef = db.collection("walletWithdrawals").doc(requestId);
+    await db.runTransaction(async (transaction) => {
+      const withdrawalSnap = await transaction.get(withdrawalRef);
+      if (!withdrawalSnap.exists) throw new HttpsError("not-found", "Withdrawal request not found.");
+      const withdrawal = withdrawalSnap.data();
+      if (withdrawal.status !== "approved_pending_payout") {
+        throw new HttpsError("failed-precondition", "Only approved withdrawals awaiting payout can be settled.");
+      }
+      if (!Number.isSafeInteger(withdrawal.amountMinor) || withdrawal.amountMinor <= 0
+          || typeof withdrawal.uid !== "string" || !withdrawal.uid) {
+        throw new HttpsError("failed-precondition", "Withdrawal data is invalid; manual reconciliation is required.");
+      }
+      const accountRef = db.collection("walletAccounts").doc(withdrawal.uid);
+      const accountSnap = await transaction.get(accountRef);
+      if (!accountSnap.exists) throw new HttpsError("failed-precondition", "Wallet account not found.");
+      const account = accountSnap.data();
+      const ngn = account.balances?.NGN || {};
+      const availableMinor = Number.isSafeInteger(ngn.availableMinor) ? ngn.availableMinor : 0;
+      const reservedMinor = Number.isSafeInteger(ngn.reservedMinor) ? ngn.reservedMinor : 0;
+      if (reservedMinor < withdrawal.amountMinor) {
+        throw new HttpsError("failed-precondition", "Reserved balance is inconsistent; manual reconciliation is required.");
+      }
+      const failed = outcome === "failed";
+      transaction.update(accountRef, {
+        "balances.NGN.availableMinor": failed ? availableMinor + withdrawal.amountMinor : availableMinor,
+        "balances.NGN.reservedMinor": reservedMinor - withdrawal.amountMinor,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.create(accountRef.collection("entries").doc((failed ? "payout_failed_" : "payout_paid_") + requestId), {
+        type: failed ? "withdrawal_payout_failed_release" : "withdrawal_paid",
+        status: failed ? "released" : "completed",
+        currency: "NGN",
+        amountMinor: failed ? withdrawal.amountMinor : -withdrawal.amountMinor,
+        reference: requestId,
+        transferReference: failed ? null : transferReference,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      transaction.update(withdrawalRef, {
+        status: failed ? "payout_failed" : "paid",
+        payoutNote: note,
+        transferReference: failed ? null : transferReference,
+        payoutCompletedBy: request.auth.uid,
+        payoutCompletedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.create(db.collection("customers").doc(withdrawal.uid).collection("notifications").doc(), {
+        type: "wallet_withdrawal_update",
+        title: failed ? "Withdrawal payout failed" : "Withdrawal paid",
+        message: failed
+          ? "The bank payout could not be completed. Reserved funds have been returned to your available wallet balance."
+          : "Your withdrawal has been marked paid. Transfer reference: " + transferReference,
+        withdrawalRequestId: requestId,
+        isRead: false,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { requestId, status: outcome === "paid" ? "paid" : "payout_failed" };
+  },
+);
+
 exports._test = { validateServiceRequest, validateAdminStatusUpdate, validateStaffAccess, validateSupportReply, staffRoleFromClaims };
 
 
