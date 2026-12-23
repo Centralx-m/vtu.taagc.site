@@ -2,6 +2,8 @@ package site.taagc.vtu;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -282,8 +284,7 @@ public class MainActivity extends Activity {
         topUp.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         topUp.setMinHeight(52);
         topUp.setBackground(shape(gold, 0, 16));
-        topUp.setOnClickListener(v -> showWalletAction("Top Up",
-            "Wallet funding will be enabled after secure payment gateway integration and verification."));
+        topUp.setOnClickListener(v -> showWalletTopUp());
         Button withdraw = new Button(this);
         withdraw.setText("↗  WITHDRAW");
         withdraw.setAllCaps(false);
@@ -366,6 +367,77 @@ public class MainActivity extends Activity {
             });
     }
 
+    private void showWalletTopUp() {
+        shell("Wallet Top Up");
+        card("FUND YOUR WALLET", "Pay securely through Paystack. Your wallet is credited only after server-side payment verification.", panel);
+        EditText amount = input("Amount in NGN (minimum ₦100)", InputType.TYPE_CLASS_NUMBER);
+        Button pay = action("CONTINUE TO SECURE PAYMENT");
+        pay.setOnClickListener(v -> {
+            String value = amount.getText().toString().trim();
+            int naira;
+            try { naira = Integer.parseInt(value); }
+            catch (Exception e) { amount.setError("Enter a valid amount"); return; }
+            if (naira < 100 || naira > 1000000) { amount.setError("Enter ₦100 to ₦1,000,000"); return; }
+            pay.setEnabled(false);
+            Map<String,Object> data = new HashMap<>();
+            data.put("amountNaira", naira);
+            FirebaseFunctions.getInstance("europe-west1").getHttpsCallable("initializeWalletTopUp")
+                .call(data).addOnCompleteListener(task -> {
+                    pay.setEnabled(true);
+                    if (!task.isSuccessful() || task.getResult() == null
+                            || !(task.getResult().getData() instanceof Map)) {
+                        Toast.makeText(this, "Payment could not be initialized. No funds were added.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    Map<?,?> result = (Map<?,?>) task.getResult().getData();
+                    String reference = String.valueOf(result.get("reference"));
+                    String url = String.valueOf(result.get("authorizationUrl"));
+                    if (reference.isEmpty() || url.isEmpty()) {
+                        Toast.makeText(this, "Invalid payment response.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    showPaymentVerification(reference, url);
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+                    catch (Exception e) { Toast.makeText(this, "Unable to open payment page.", Toast.LENGTH_LONG).show(); }
+                });
+        });
+    }
+
+    private void showPaymentVerification(String reference, String paymentUrl) {
+        shell("Verify Payment");
+        card("PAYMENT IN PROGRESS", "Complete payment in the secure Paystack page. Return here and verify the transaction. Reference: " + reference, panel);
+        Button open = action("OPEN PAYMENT PAGE");
+        open.setOnClickListener(v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(paymentUrl))); }
+            catch (Exception e) { Toast.makeText(this, "Unable to open payment page.", Toast.LENGTH_LONG).show(); }
+        });
+        Button verify = action("VERIFY PAYMENT");
+        verify.setOnClickListener(v -> {
+            verify.setEnabled(false);
+            Map<String,Object> data = new HashMap<>();
+            data.put("reference", reference);
+            FirebaseFunctions.getInstance("europe-west1").getHttpsCallable("verifyWalletTopUp")
+                .call(data).addOnCompleteListener(task -> {
+                    verify.setEnabled(true);
+                    if (!task.isSuccessful() || task.getResult() == null
+                            || !(task.getResult().getData() instanceof Map)) {
+                        Toast.makeText(this, "Payment not verified. Your wallet has not been credited.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    Map<?,?> result = (Map<?,?>) task.getResult().getData();
+                    String status = String.valueOf(result.get("status"));
+                    if ("success".equals(status)) {
+                        Toast.makeText(this, "Payment verified. Wallet credited.", Toast.LENGTH_LONG).show();
+                        showWallet();
+                    } else {
+                        Toast.makeText(this, "Payment status: " + status + ". Wallet not credited.", Toast.LENGTH_LONG).show();
+                    }
+                });
+        });
+        Button back = action("BACK TO WALLET");
+        back.setOnClickListener(v -> showWallet());
+    }
+
     private void showWalletAction(String title, String message) {
         shell("Wallet");
         card(title.toUpperCase(), message, panel);
@@ -397,7 +469,7 @@ public class MainActivity extends Activity {
         });
         card("WALLET STATUS", "Wallet credits and withdrawals remain disabled until verified payment and payout integrations are activated.", panel);
         Button add = action("TOP UP WALLET");
-        add.setOnClickListener(v -> showWalletAction("Top Up", "Secure wallet funding is awaiting payment gateway integration."));
+        add.setOnClickListener(v -> showWalletTopUp());
         Button cashOut = action("WITHDRAW FUNDS");
         cashOut.setOnClickListener(v -> showWalletAction("Withdraw", "Withdrawals are awaiting live ledger and payout integration."));
     }
