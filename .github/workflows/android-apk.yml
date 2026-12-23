@@ -1,4 +1,4 @@
-name: Build TAAGC VTU Android APK
+name: Build TAAGC VTU Android APKs
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build customer and admin APKs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -30,14 +30,22 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build both APKs
         working-directory: android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon :app:assembleDebug :adminApp:assembleDebug
 
-      - name: Upload APK
+      - name: Upload customer APK
         uses: actions/upload-artifact@v4
         with:
-          name: taagc-vtu-android-debug-apk
+          name: taagc-vtu-customer-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload admin APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: taagc-vtu-admin-apk
+          path: android/adminApp/build/outputs/apk/debug/adminApp-debug.apk
           if-no-files-found: error
           retention-days: 14
