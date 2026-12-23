@@ -141,3 +141,32 @@ test("rejects oversized admin status notes", () => {
     note: "x".repeat(501),
   }), { code: "invalid-argument" });
 });
+
+
+test("accepts supported staff roles", () => {
+  assert.deepEqual(_test.validateStaffAccess({ uid: "staff-user-1", role: "operations" }), {
+    uid: "staff-user-1",
+    role: "operations",
+  });
+});
+
+test("allows explicit removal of staff access", () => {
+  assert.deepEqual(_test.validateStaffAccess({ uid: "staff-user-1", role: null }), {
+    uid: "staff-user-1",
+    role: null,
+  });
+});
+
+test("rejects unsupported staff roles", () => {
+  assert.throws(() => _test.validateStaffAccess({ uid: "staff-user-1", role: "owner" }), {
+    code: "invalid-argument",
+  });
+});
+
+test("resolves staff permissions from trusted custom claims", () => {
+  assert.equal(_test.staffRoleFromClaims({ staffRole: "support" }), "support");
+  assert.equal(_test.staffRoleFromClaims({ staffRole: "operations" }), "operations");
+  assert.equal(_test.staffRoleFromClaims({ admin: true }), "admin");
+  assert.equal(_test.staffRoleFromClaims({ super_admin: true }), "super_admin");
+  assert.equal(_test.staffRoleFromClaims({}), null);
+});
