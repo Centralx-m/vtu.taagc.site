@@ -12,11 +12,16 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.functions.FirebaseFunctions;
+import java.util.HashMap;
+import java.util.Map;
 
 public class MainActivity extends Activity {
     private final int navy = Color.rgb(4, 16, 43), panel = Color.rgb(8, 31, 76);
@@ -149,16 +154,67 @@ public class MainActivity extends Activity {
     private String errorMessage(Exception e){return e==null?"Please try again.":(e.getMessage()==null?"Please try again.":e.getMessage());}
     private void toast(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
 
-    private void showService(String service,String hint) {
+    private Spinner choice(String label,String[] values) {
+        TextView title=txt(label,13,gold,true); title.setPadding(2,8,0,2); content.addView(title);
+        Spinner spinner=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,values);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter); spinner.setBackground(shape(panel,Color.rgb(80,130,190),12));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,52); p.setMargins(0,4,0,8); content.addView(spinner,p);
+        return spinner;
+    }
+
+    private void showService(String tile,String hint) {
         FirebaseUser user=auth.getCurrentUser();
         if(user==null||!user.isEmailVerified()){showProfile();toast(user==null?"Sign in before using services.":"Verify your email before using services.");return;}
-        shell(service); card(service.toUpperCase(),hint,panel);
-        if(service.contains("Airtime")||service.contains("Data"))input("Mobile number",InputType.TYPE_CLASS_PHONE);
-        if(service.contains("Electricity"))input("Meter number",InputType.TYPE_CLASS_NUMBER);
-        if(service.contains("Cable"))input("Smartcard / IUC number",InputType.TYPE_CLASS_NUMBER);
-        if(service.contains("Transfer"))input("Recipient account / phone",InputType.TYPE_CLASS_TEXT);
-        if(service.contains("Airtime")||service.contains("Data")||service.contains("Electricity")||service.contains("Cable")||service.contains("Transfer"))input("Amount (₦)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        Button submit=action("Continue"); submit.setOnClickListener(v->toast("Account verified. Service submission is still in test mode; no payment is taken and no provider is contacted."));
+        String service;
+        if(tile.contains("Airtime")) service="Airtime";
+        else if(tile.contains("Data")) service="Mobile data";
+        else if(tile.contains("Electricity")) service="Electricity";
+        else if(tile.contains("Cable")) service="TV subscriptions";
+        else {shell(tile);card(tile.toUpperCase(),hint+" This feature is not active yet.",panel);return;}
+
+        shell(tile); card(service.toUpperCase(),hint+"\nTEST MODE: no payment is taken and no provider is contacted.",panel);
+        Spinner option=null;
+        if(service.equals("Airtime")||service.equals("Mobile data"))
+            option=choice("Mobile network",new String[]{"MTN","Airtel","Glo","9mobile"});
+        else if(service.equals("Electricity"))
+            option=choice("Meter type",new String[]{"Prepaid","Postpaid"});
+        else option=choice("TV provider",new String[]{"DStv","GOtv","StarTimes"});
+
+        EditText recipient=input(service.equals("Electricity")?"Meter number":service.equals("TV subscriptions")?"Smartcard / IUC number":"Mobile number",InputType.TYPE_CLASS_PHONE);
+        EditText amount=input("Amount in naira (₦50 - ₦1,000,000)",InputType.TYPE_CLASS_NUMBER);
+        Spinner selected=option;
+        Button submit=action("Submit test request");
+        submit.setOnClickListener(v->{
+            String number=recipient.getText().toString().trim();
+            String amountText=amount.getText().toString().trim();
+            if(!number.matches("[0-9]{6,24}")){toast("Enter a valid recipient or account number (6–24 digits).");return;}
+            long naira;
+            try{naira=Long.parseLong(amountText);}catch(Exception ex){toast("Enter a whole naira amount.");return;}
+            if(naira<50||naira>1000000){toast("Amount must be between ₦50 and ₦1,000,000.");return;}
+            Map<String,Object> data=new HashMap<>();
+            data.put("service",service); data.put("recipient",number); data.put("amount",naira);
+            String selectedValue=selected.getSelectedItem().toString();
+            if(service.equals("Airtime")||service.equals("Mobile data"))data.put("network",selectedValue);
+            else if(service.equals("Electricity"))data.put("meterType",selectedValue);
+            else data.put("provider",selectedValue);
+            submit.setEnabled(false); submit.setText("Submitting…");
+            FirebaseFunctions.getInstance("europe-west1").getHttpsCallable("createTestServiceRequest")
+                .call(data).addOnCompleteListener(task->{
+                    submit.setEnabled(true); submit.setText("Submit test request");
+                    if(!task.isSuccessful()){toast(errorMessage(task.getException()));return;}
+                    Object raw=task.getResult().getData();
+                    if(raw instanceof Map){
+                        Map<?,?> result=(Map<?,?>)raw;
+                        String id=String.valueOf(result.get("requestId"));
+                        String status=String.valueOf(result.get("status"));
+                        shell("Request received");
+                        card("TEST REQUEST SAVED","Reference: "+id+"\nStatus: "+status+"\n\nNo payment was taken. No network, electricity or TV provider was contacted.",panel);
+                        Button back=action("Back to Home"); back.setOnClickListener(view->showHome());
+                    }else toast("Request submitted, but the response could not be displayed.");
+                });
+        });
     }
 
     private void showInfo(String page) {
