@@ -55,13 +55,59 @@ public class MainActivity extends Activity {
         TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);
         if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setGravity(Gravity.CENTER_VERTICAL);return t;
     }
+    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+
     private void start(String title) {
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(navy);
-        TextView brand=label("TAAGC VTU  /  CONTROL",20,gold,true);brand.setPadding(20,20,20,8);root.addView(brand);
-        TextView sub=label("ADMINISTRATION • RESTRICTED ACCESS",10,Color.LTGRAY,true);sub.setPadding(20,0,20,16);root.addView(sub);
-        TextView heading=label(title,20,Color.WHITE,true);heading.setPadding(20,8,20,12);root.addView(heading);
-        ScrollView scroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(20,12,20,20);scroll.addView(content);
+        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(12),dp(12),dp(16),dp(8));
+        Button menu=new Button(this);menu.setText("☰");menu.setTextSize(25);menu.setAllCaps(false);menu.setTextColor(gold);
+        menu.setMinWidth(dp(54));menu.setBackgroundColor(Color.TRANSPARENT);menu.setOnClickListener(v->showAdminSidebar());
+        top.addView(menu,new LinearLayout.LayoutParams(dp(56),dp(52)));
+        LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);
+        identity.addView(label("TAAGC VTU  /  CONTROL",19,gold,true));
+        identity.addView(label("ADMINISTRATION • RESTRICTED ACCESS",9,Color.LTGRAY,true));
+        top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+        root.addView(top);
+        TextView heading=label(title,20,Color.WHITE,true);heading.setPadding(dp(20),dp(8),dp(20),dp(12));root.addView(heading);
+        ScrollView scroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(18),dp(12),dp(18),dp(20));scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+    }
+
+    private void showAdminSidebar() {
+        android.app.Dialog dialog=new android.app.Dialog(this);
+        LinearLayout glass=new LinearLayout(this);glass.setOrientation(LinearLayout.VERTICAL);
+        glass.setPadding(dp(20),dp(24),dp(20),dp(18));
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{Color.argb(246,27,48,75),Color.argb(240,5,17,38)});
+        bg.setCornerRadii(new float[]{0,0,dp(26),dp(26),dp(26),dp(26),0,0});
+        bg.setStroke(dp(1),Color.argb(190,gold));glass.setBackground(bg);
+        glass.addView(label("🦅  TAAGC VTU",22,gold,true));
+        TextView subtitle=label("ADMIN CONTROL CENTRE",10,Color.LTGRAY,true);subtitle.setPadding(0,dp(5),0,dp(18));glass.addView(subtitle);
+        addAdminMenuItem(glass,dialog,"⌂","Dashboard",()->showDashboard());
+        addAdminMenuItem(glass,dialog,"▤","Service Requests",()->loadServiceQueue());
+        addAdminMenuItem(glass,dialog,"✉","Customer Support",()->loadSupportQueue());
+        if("admin".equals(staffRole)||"super_admin".equals(staffRole))
+            addAdminMenuItem(glass,dialog,"▣","Withdrawal Reviews",()->loadWithdrawalQueue());
+        if("super_admin".equals(staffRole))
+            addAdminMenuItem(glass,dialog,"♙","Staff Management",()->showStaffManagement());
+        TextView logout=label("⇥   Sign Out",15,Color.rgb(255,150,150),true);
+        logout.setPadding(dp(12),dp(18),0,dp(10));glass.addView(logout);
+        logout.setOnClickListener(v->{dialog.dismiss();auth.signOut();staffRole="";showSignIn();});
+        dialog.setContentView(glass);
+        android.view.Window w=dialog.getWindow();
+        if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams p=w.getAttributes();p.width=dp(310);p.height=-1;p.gravity=Gravity.LEFT|Gravity.CENTER_VERTICAL;p.dimAmount=.62f;w.setAttributes(p);}
+        dialog.show();if(w!=null)w.setLayout(dp(310),-1);
+    }
+
+    private void addAdminMenuItem(LinearLayout parent,android.app.Dialog dialog,String icon,String title,Runnable action) {
+        LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(12),dp(11),dp(10),dp(11));
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.argb(65,255,255,255));bg.setCornerRadius(dp(15));bg.setStroke(dp(1),Color.argb(65,gold));item.setBackground(bg);
+        TextView symbol=label(icon,22,gold,true);symbol.setGravity(Gravity.CENTER);item.addView(symbol,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        TextView text=label(title,15,Color.WHITE,true);text.setPadding(dp(10),0,0,0);item.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));parent.addView(item,p);
+        item.setOnClickListener(v->{dialog.dismiss();action.run();});
     }
     private void panel(String title,String description) {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(18,18,18,18);box.setBackground(shape(panel));
@@ -72,10 +118,16 @@ public class MainActivity extends Activity {
         Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(navy);b.setBackground(shape(gold));return b;
     }
     private EditText field(String hint,boolean multi) {
-        EditText e=new EditText(this);e.setHint(hint);e.setTextColor(Color.WHITE);e.setHintTextColor(Color.LTGRAY);
+        EditText e=new EditText(this);e.setHint(hint);e.setTextSize(16);e.setTextColor(Color.WHITE);
+        e.setHintTextColor(Color.rgb(166,183,207));
         e.setInputType(multi?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES:InputType.TYPE_CLASS_TEXT);
-        e.setMinLines(multi?3:1);e.setPadding(14,10,14,10);e.setBackground(shape(panel));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,6,0,8);content.addView(e,p);return e;
+        e.setMinLines(multi?4:1);e.setMinHeight(multi?dp(112):dp(58));e.setPadding(dp(17),dp(13),dp(17),dp(13));
+        android.graphics.drawable.GradientDrawable fieldBg=new android.graphics.drawable.GradientDrawable();
+        fieldBg.setColor(Color.rgb(12,29,53));fieldBg.setCornerRadius(dp(16));fieldBg.setStroke(dp(1),Color.rgb(78,105,140));e.setBackground(fieldBg);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(7),0,dp(9));content.addView(e,p);
+        e.setOnFocusChangeListener((v,focused)->{android.graphics.drawable.GradientDrawable state=new android.graphics.drawable.GradientDrawable();
+            state.setColor(Color.rgb(12,29,53));state.setCornerRadius(dp(16));state.setStroke(dp(focused?2:1),focused?gold:Color.rgb(78,105,140));e.setBackground(state);});
+        return e;
     }
     private void showError(String message) { start("Connection error");panel("ADMIN APP",message);Button retry=button("Retry");content.addView(retry);retry.setOnClickListener(v->showSignIn()); }
 
