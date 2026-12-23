@@ -267,6 +267,8 @@ exports.updateAdminServiceRequestStatus = onCall(
     const update = validateAdminStatusUpdate(request.data);
     const ref = db.collection("customers").doc(update.uid)
       .collection("serviceRequests").doc(update.requestId);
+    const customerNotifications = db.collection("customers").doc(update.uid).collection("notifications");
+    const notificationRef = customerNotifications.doc();
     await db.runTransaction(async (transaction) => {
       const snap = await transaction.get(ref);
       if (!snap.exists) {
@@ -280,14 +282,27 @@ exports.updateAdminServiceRequestStatus = onCall(
         at: Timestamp.now(),
         actorUid: request.auth.uid,
       };
+      const serviceName = current.service || "VTU";
+      const message = serviceName + " request " + update.requestId
+        + " status updated to " + update.status.replace(/_/g, " ") + "."
+        + (update.note ? " Note: " + update.note : "");
       transaction.update(ref, {
         status: update.status,
         statusHistory: [...history, entry],
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: request.auth.uid,
       });
+      transaction.create(notificationRef, {
+        type: "service_request_status",
+        title: "VTU request status updated",
+        message,
+        serviceRequestId: update.requestId,
+        status: update.status,
+        isRead: false,
+        createdAt: FieldValue.serverTimestamp(),
+      });
     });
-    return { requestId: update.requestId, status: update.status, message: "Request status updated." };
+    return { requestId: update.requestId, status: update.status, message: "Request status updated and customer notified." };
   },
 );
 
