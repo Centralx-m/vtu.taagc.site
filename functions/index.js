@@ -611,9 +611,11 @@ exports.listMyWalletWithdrawals = onCall(
     }
     const snapshot = await db.collection("walletWithdrawals")
       .where("uid", "==", request.auth.uid)
-      .orderBy("createdAt", "desc")
       .limit(50).get();
-    return { requests: snapshot.docs.map((doc) => {
+    const docs = snapshot.docs.sort((a, b) =>
+      (b.data().createdAt?.toMillis?.() || 0) - (a.data().createdAt?.toMillis?.() || 0)
+    );
+    return { requests: docs.map((doc) => {
       const item = doc.data();
       return {
         requestId: doc.id,
