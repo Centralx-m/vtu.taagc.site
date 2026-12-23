@@ -1,0 +1,33 @@
+name: Website validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - ".github/workflows/website-check.yml"
+  pull_request:
+    paths:
+      - "website/**"
+      - ".github/workflows/website-check.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser JavaScript syntax
+        run: node --input-type=module --check < website/app.js
+      - name: Check service worker syntax
+        run: node --check website/sw.js
+      - name: Validate web app manifest
+        run: node -e "JSON.parse(require('fs').readFileSync('website/manifest.webmanifest', 'utf8'))"
+      - name: Verify website entry files
+        run: |
+          test -s website/index.html
+          test -s website/styles.css
+          test -s website/app.js
+          test -s website/sw.js
