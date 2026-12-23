@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
 
     private void addAdminMenuItem(LinearLayout parent,android.app.Dialog dialog,String icon,String title,Runnable action) {
         LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(12),dp(11),dp(10),dp(11));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.argb(65,255,255,255));bg.setCornerRadius(dp(15));bg.setStroke(dp(1),Color.argb(65,gold));item.setBackground(bg);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.argb(65, 255, 255, 255));bg.setCornerRadius(dp(15));bg.setStroke(dp(1),Color.argb(65,gold));item.setBackground(bg);
         TextView symbol=label(icon,22,gold,true);symbol.setGravity(Gravity.CENTER);item.addView(symbol,new LinearLayout.LayoutParams(dp(38),dp(38)));
         TextView text=label(title,15,Color.WHITE,true);text.setPadding(dp(10),0,0,0);item.addView(text,new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));parent.addView(item,p);
