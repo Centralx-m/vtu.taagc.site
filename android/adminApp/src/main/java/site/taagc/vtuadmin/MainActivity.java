@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.text.InputType;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -13,112 +14,149 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.functions.FirebaseFunctions;
+import com.google.android.gms.tasks.Task;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 public class MainActivity extends Activity {
-    private final int navy = Color.rgb(6, 17, 38);
-    private final int panel = Color.rgb(19, 36, 62);
-    private final int gold = Color.rgb(220, 177, 79);
+    private final int navy=Color.rgb(6,17,38), panel=Color.rgb(19,36,62), gold=Color.rgb(220,177,79);
     private LinearLayout content;
+    private FirebaseAuth auth;
+    private FirebaseFunctions functions;
+    private String staffRole="";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(navy);
-        getWindow().setNavigationBarColor(navy);
-        showDashboard();
+        getWindow().setStatusBarColor(navy); getWindow().setNavigationBarColor(navy);
+        try {
+            if(FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseOptions options=new FirebaseOptions.Builder()
+                    .setApplicationId("1:635114489796:android:a146f544d02caee0870691")
+                    .setApiKey("AIzaSyB5OLcbZ8qcdinFHopdYzc8oBRsJ4C0tvA")
+                    .setProjectId("devadvance")
+                    .setStorageBucket("devadvance.firebasestorage.app").build();
+                FirebaseApp.initializeApp(this,options);
+            }
+            auth=FirebaseAuth.getInstance();
+            functions=FirebaseFunctions.getInstance("europe-west1");
+            if(auth.getCurrentUser()!=null) verifyStaff(auth.getCurrentUser()); else showSignIn();
+        } catch(Exception e) { showError("Firebase setup failed: "+e.getMessage()); }
     }
 
-    private GradientDrawable shape(int color) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(20);
-        return d;
+    private GradientDrawable shape(int color) { GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(20);return d; }
+    private TextView label(String value,int size,int color,boolean bold) {
+        TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);
+        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setGravity(Gravity.CENTER_VERTICAL);return t;
     }
-
-    private TextView label(String value, int size, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        return t;
-    }
-
     private void start(String title) {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(navy);
-        TextView brand = label("TAAGC VTU  /  CONTROL", 20, gold, true);
-        brand.setPadding(20, 20, 20, 8);
-        root.addView(brand);
-        TextView sub = label("ADMINISTRATION • RESTRICTED ACCESS", 10, Color.LTGRAY, true);
-        sub.setPadding(20, 0, 20, 16);
-        root.addView(sub);
-        TextView heading = label(title, 20, Color.WHITE, true);
-        heading.setPadding(20, 8, 20, 12);
-        root.addView(heading);
-        ScrollView scroll = new ScrollView(this);
-        content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(20, 12, 20, 20);
-        scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(navy);
+        TextView brand=label("TAAGC VTU  /  CONTROL",20,gold,true);brand.setPadding(20,20,20,8);root.addView(brand);
+        TextView sub=label("ADMINISTRATION • RESTRICTED ACCESS",10,Color.LTGRAY,true);sub.setPadding(20,0,20,16);root.addView(sub);
+        TextView heading=label(title,20,Color.WHITE,true);heading.setPadding(20,8,20,12);root.addView(heading);
+        ScrollView scroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(20,12,20,20);scroll.addView(content);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
     }
-
-    private void panel(String title, String description) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(18, 18, 18, 18);
-        box.setBackground(shape(panel));
-        TextView h = label(title, 16, gold, true);
-        box.addView(h);
-        TextView d = label(description, 12, Color.WHITE, false);
-        d.setPadding(0, 8, 0, 0);
-        box.addView(d);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.setMargins(0, 0, 0, 12);
-        content.addView(box, p);
+    private void panel(String title,String description) {
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(18,18,18,18);box.setBackground(shape(panel));
+        box.addView(label(title,16,gold,true));TextView d=label(description,13,Color.WHITE,false);d.setPadding(0,8,0,0);box.addView(d);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,0,0,12);content.addView(box,p);
     }
-
-    private void showDashboard() {
-        start("Operations Dashboard");
-        panel("SYSTEM STATUS", "Backend connection: not configured in this native build\nLive transactions: disabled\nAuthorization: required");
-        panel("SERVICE REQUESTS", "Request queue and status management will load after Firebase Authentication and callable integration.");
-        panel("CUSTOMERS", "Customer directory and account controls are protected and not available until admin authorization is connected.");
-        panel("TRANSACTIONS & WALLET", "Payment processing and wallet ledger are not active. No balances or financial actions are simulated.");
-        panel("STAFF & PERMISSIONS", "Role-based staff access and permission management require verified server-side staff claims.");
-        panel("AUDIT ACTIVITY", "Administrative actions will be recorded and displayed after audit integration.");
-        Button login = new Button(this);
-        login.setText("Admin sign-in");
-        login.setAllCaps(false);
-        login.setTextColor(navy);
-        login.setBackground(shape(gold));
-        content.addView(login);
-        login.setOnClickListener(v -> showSignIn());
+    private Button button(String title) {
+        Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(navy);b.setBackground(shape(gold));return b;
     }
+    private EditText field(String hint,boolean multi) {
+        EditText e=new EditText(this);e.setHint(hint);e.setTextColor(Color.WHITE);e.setHintTextColor(Color.LTGRAY);
+        e.setInputType(multi?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES:InputType.TYPE_CLASS_TEXT);
+        e.setMinLines(multi?3:1);e.setPadding(14,10,14,10);e.setBackground(shape(panel));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,6,0,8);content.addView(e,p);return e;
+    }
+    private void showError(String message) { start("Connection error");panel("ADMIN APP",message);Button retry=button("Retry");content.addView(retry);retry.setOnClickListener(v->showSignIn()); }
 
     private void showSignIn() {
         start("Secure Admin Sign-in");
-        panel("PROTECTED AREA", "Sign-in is shown here, but authentication is not yet connected. No credentials are accepted or stored by this screen.");
-        EditText email = new EditText(this);
-        email.setSingleLine(true);
-        email.setHint("Admin email");
-        email.setTextColor(Color.WHITE);
-        email.setHintTextColor(Color.LTGRAY);
-        content.addView(email);
-        EditText password = new EditText(this);
-        password.setSingleLine(true);
-        password.setHint("Password");
-        password.setInputType(129);
-        password.setTextColor(Color.WHITE);
-        password.setHintTextColor(Color.LTGRAY);
-        content.addView(password);
-        Button signIn = new Button(this);
-        signIn.setText("Connect authentication");
-        signIn.setAllCaps(false);
-        content.addView(signIn);
-        signIn.setOnClickListener(v -> Toast.makeText(this,
-            "Firebase Admin Authentication integration is pending. Access remains locked.",
-            Toast.LENGTH_LONG).show());
+        panel("AUTHORIZED STAFF ONLY","Use your registered TAAGC staff account. Customer accounts cannot access this workspace.");
+        EditText email=field("Admin email",false);email.setInputType(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText password=field("Password",false);password.setInputType(129);
+        Button sign=button("Sign in securely");content.addView(sign);
+        sign.setOnClickListener(v->{
+            String address=email.getText().toString().trim(),secret=password.getText().toString();
+            if(address.isEmpty()||secret.isEmpty()){toast("Enter your staff email and password.");return;}
+            sign.setEnabled(false);sign.setText("Signing in…");
+            auth.signInWithEmailAndPassword(address,secret).addOnCompleteListener(task->{
+                if(!task.isSuccessful()){sign.setEnabled(true);sign.setText("Sign in securely");toast("Sign-in failed: "+message(task.getException()));return;}
+                verifyStaff(auth.getCurrentUser());
+            });
+        });
     }
+
+    private void verifyStaff(FirebaseUser user) {
+        if(user==null){showSignIn();return;}
+        user.getIdToken(true).addOnCompleteListener(task->{
+            if(!task.isSuccessful()){auth.signOut();showError("Could not verify staff permissions: "+message(task.getException()));return;}
+            Map<String,Object> claims=task.getResult().getClaims();
+            if(Boolean.TRUE.equals(claims.get("super_admin"))) staffRole="super_admin";
+            else if(Boolean.TRUE.equals(claims.get("admin"))||"admin".equals(claims.get("staffRole"))) staffRole="admin";
+            else if("operations".equals(claims.get("staffRole"))) staffRole="operations";
+            else if("support".equals(claims.get("staffRole"))) staffRole="support";
+            else {auth.signOut();staffRole="";showSignIn();toast("Access denied. This account has no authorized TAAGC staff role.");return;}
+            showDashboard();
+        });
+    }
+
+    private void showDashboard() {
+        start("Support Operations");
+        panel("SIGNED IN",auth.getCurrentUser().getEmail()+"\nStaff role: "+staffRole);
+        Button refresh=button("Load customer support queue");content.addView(refresh);refresh.setOnClickListener(v->loadSupportQueue());
+        Button logout=button("Sign out");content.addView(logout);logout.setOnClickListener(v->{auth.signOut();staffRole="";showSignIn();});
+        loadSupportQueue();
+    }
+
+    private void loadSupportQueue() {
+        if(auth.getCurrentUser()==null){showSignIn();return;}
+        start("Customer Support Queue");panel("STAFF ROLE",staffRole+" • Secure server-authorized access");
+        TextView loading=label("Loading support requests…",14,Color.WHITE,false);content.addView(loading);
+        functions.getHttpsCallable("listAdminSupportRequests").call().addOnCompleteListener(task->{
+            content.removeView(loading);
+            if(!task.isSuccessful()){panel("QUEUE UNAVAILABLE",message(task.getException()));return;}
+            Object raw=((Map<?,?>)task.getResult().getData()).get("requests");
+            if(!(raw instanceof List)||((List<?>)raw).isEmpty()){panel("QUEUE CLEAR","There are no customer support requests.");return;}
+            for(Object item:(List<?>)raw) {
+                if(!(item instanceof Map))continue;
+                Map<?,?> request=(Map<?,?>)item;
+                String uid=str(request.get("uid")),id=str(request.get("requestId"));
+                String status=str(request.get("status"));
+                String details="Category: "+str(request.get("category"))+"\nCustomer: "+str(request.get("email"))
+                    +"\nSubject: "+str(request.get("subject"))+"\nMessage: "+str(request.get("message"))
+                    +"\nStatus: "+status+"\nReference: "+id;
+                panel("CUSTOMER SUPPORT REQUEST",details);
+                if("support".equals(staffRole)||"admin".equals(staffRole)||"super_admin".equals(staffRole)) {
+                    EditText reply=field("Write reply (2–2,000 characters)",true);
+                    Button send=button("Send reply");content.addView(send);
+                    send.setOnClickListener(v->sendReply(uid,id,reply,send));
+                }
+            }
+            Button back=button("Refresh queue");content.addView(back);back.setOnClickListener(v->loadSupportQueue());
+        });
+    }
+
+    private void sendReply(String uid,String requestId,EditText input,Button send) {
+        String response=input.getText().toString().trim();
+        if(response.length()<2||response.length()>2000){toast("Reply must be 2–2,000 characters.");return;}
+        Map<String,Object> data=new HashMap<>();data.put("uid",uid);data.put("requestId",requestId);data.put("response",response);
+        send.setEnabled(false);send.setText("Sending…");
+        functions.getHttpsCallable("replyAdminSupportRequest").call(data).addOnCompleteListener(task->{
+            if(!task.isSuccessful()){send.setEnabled(true);send.setText("Send reply");toast("Reply failed: "+message(task.getException()));return;}
+            toast("Reply sent to customer.");loadSupportQueue();
+        });
+    }
+    private String str(Object value){return value==null?"—":String.valueOf(value);}
+    private String message(Exception e){return e==null?"Unknown error":e.getMessage()==null?e.toString():e.getMessage();}
+    private void toast(String value){Toast.makeText(this,value,Toast.LENGTH_LONG).show();}
 }
