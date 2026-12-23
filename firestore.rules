@@ -27,6 +27,26 @@ service cloud.firestore {
 
       allow delete: if false;
 
+      match /supportRequests/{requestId} {
+        allow create: if signedIn()
+          && request.auth.uid == customerId
+          && request.resource.data.uid == customerId
+          && request.resource.data.keys().hasOnly([
+            'uid', 'email', 'category', 'subject', 'message', 'status', 'createdAt'
+          ])
+          && request.resource.data.status == 'open'
+          && request.resource.data.category is string
+          && request.resource.data.subject is string
+          && request.resource.data.subject.size() >= 5
+          && request.resource.data.subject.size() <= 100
+          && request.resource.data.message is string
+          && request.resource.data.message.size() >= 20
+          && request.resource.data.message.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow read: if signedIn() && request.auth.uid == customerId;
+        allow update, delete: if false;
+      }
+
       match /transactions/{transactionId} {
         allow read: if signedIn() && request.auth.uid == customerId;
         allow write: if false;
