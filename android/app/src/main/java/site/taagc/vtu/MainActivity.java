@@ -292,8 +292,7 @@ public class MainActivity extends Activity {
         withdraw.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         withdraw.setMinHeight(52);
         withdraw.setBackground(shape(panel, gold, 16));
-        withdraw.setOnClickListener(v -> showWalletAction("Withdraw",
-            "Withdrawals will be enabled after the live wallet ledger, identity checks and payout controls are implemented."));
+        withdraw.setOnClickListener(v -> showWalletWithdrawal());
         LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1);
         actionParams.setMargins(4, 14, 4, 0);
         walletActions.addView(topUp, actionParams);
@@ -436,6 +435,56 @@ public class MainActivity extends Activity {
         });
         Button back = action("BACK TO WALLET");
         back.setOnClickListener(v -> showWallet());
+    }
+
+    private void showWalletWithdrawal() {
+        FirebaseUser user=auth.getCurrentUser();
+        if(user==null||!user.isEmailVerified()) {
+            showProfile();
+            toast(user==null?"Sign in before requesting a withdrawal.":"Verify your email before requesting a withdrawal.");
+            return;
+        }
+        shell("Wallet Withdrawal");
+        card("REQUEST A WITHDRAWAL","Enter your bank details and amount. The requested amount is reserved from your available NGN balance while TAAGC reviews it. Approval does not mean a bank transfer has been made.",panel);
+        EditText amount=input("Amount in NGN (₦100–₦1,000,000)",InputType.TYPE_CLASS_NUMBER);
+        EditText bank=input("Bank name",InputType.TYPE_CLASS_TEXT);
+        EditText accountName=input("Account holder name",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        EditText accountNumber=input("10-digit account number",InputType.TYPE_CLASS_NUMBER);
+        Button submit=action("SUBMIT WITHDRAWAL REQUEST");
+        submit.setOnClickListener(v->{
+            String amountText=amount.getText().toString().trim();
+            String bankName=bank.getText().toString().trim();
+            String holder=accountName.getText().toString().trim();
+            String number=accountNumber.getText().toString().trim();
+            long naira;
+            try{naira=Long.parseLong(amountText);}catch(Exception e){amount.setError("Enter a valid whole naira amount");return;}
+            if(naira<100||naira>1000000){amount.setError("Enter ₦100 to ₦1,000,000");return;}
+            if(bankName.length()<2||holder.length()<2||!number.matches("[0-9]{10}")) {
+                toast("Enter a bank name, account name and valid 10-digit account number.");return;
+            }
+            Map<String,Object> data=new HashMap<>();
+            data.put("amountNaira",naira);
+            data.put("bankName",bankName);
+            data.put("accountName",holder);
+            data.put("accountNumber",number);
+            submit.setEnabled(false);submit.setText("Submitting securely…");
+            FirebaseFunctions.getInstance("europe-west1").getHttpsCallable("createWalletWithdrawalRequest")
+                .call(data).addOnCompleteListener(task->{
+                    submit.setEnabled(true);submit.setText("SUBMIT WITHDRAWAL REQUEST");
+                    if(!task.isSuccessful()) {
+                        toast("Withdrawal request failed: "+errorMessage(task.getException()));
+                        return;
+                    }
+                    Object raw=task.getResult().getData();
+                    String reference=raw instanceof Map?String.valueOf(((Map<?,?>)raw).get("requestId")):"";
+                    shell("Withdrawal Submitted");
+                    card("REQUEST RECEIVED","Reference: "+reference+"\\nStatus: Pending review\\n\\nThe amount is reserved while TAAGC reviews your request. No bank transfer has been made.",panel);
+                    Button back=action("BACK TO WALLET");
+                    back.setOnClickListener(view->showWallet());
+                });
+        });
+        Button back=action("CANCEL");
+        back.setOnClickListener(v->showWallet());
     }
 
     private void showWalletAction(String title, String message) {
