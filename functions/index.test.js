@@ -13,6 +13,8 @@ test("accepts a valid airtime request", () => {
     recipient: "08012345678",
     amount: 100,
     network: "MTN",
+    provider: null,
+    meterType: null,
   });
 });
 
@@ -45,5 +47,66 @@ test("rejects non-numeric recipient identifiers", () => {
     service: "TV subscriptions",
     recipient: "ABC123456",
     amount: 1000,
+    provider: "DStv",
+    meterType: "",
+  }), { code: "invalid-argument" });
+});
+
+
+test("accepts an electricity request with a valid meter type", () => {
+  assert.deepEqual(_test.validateServiceRequest({
+    service: "Electricity",
+    recipient: "1234567890123",
+    amount: 2500,
+    network: "",
+    provider: "",
+    meterType: "Prepaid",
+  }), {
+    service: "Electricity",
+    recipient: "1234567890123",
+    amount: 2500,
+    network: null,
+    provider: null,
+    meterType: "Prepaid",
+  });
+});
+
+test("accepts a TV subscription request with an allowlisted provider", () => {
+  assert.deepEqual(_test.validateServiceRequest({
+    service: "TV subscriptions",
+    recipient: "123456789012",
+    amount: 5000,
+    network: "",
+    provider: "GOtv",
+    meterType: "",
+  }), {
+    service: "TV subscriptions",
+    recipient: "123456789012",
+    amount: 5000,
+    network: null,
+    provider: "GOtv",
+    meterType: null,
+  });
+});
+
+test("rejects unsupported TV providers", () => {
+  assert.throws(() => _test.validateServiceRequest({
+    service: "TV subscriptions",
+    recipient: "123456789012",
+    amount: 5000,
+    network: "",
+    provider: "Unknown TV",
+    meterType: "",
+  }), { code: "invalid-argument" });
+});
+
+test("rejects electricity requests without a valid meter type", () => {
+  assert.throws(() => _test.validateServiceRequest({
+    service: "Electricity",
+    recipient: "1234567890123",
+    amount: 1500,
+    network: "",
+    provider: "",
+    meterType: "Unknown",
   }), { code: "invalid-argument" });
 });
