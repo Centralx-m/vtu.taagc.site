@@ -1,20 +1,17 @@
 # TAAGC Digital Services Website
 
-This directory is reserved for the public VTU website recovered from the existing Vercel production deployment.
+The primary customer application is now the responsive web app in this directory.
 
-## Repository layout
+## Files
+- `index.html` — customer portal shell
+- `styles.css` — responsive TAAGC navy and metallic-gold interface
+- `app.js` — Firebase Authentication, Firestore customer profile/support/history/notifications and test-request callable integration
 
-- `../lib/` — Flutter Android application (preserved).
-- `../functions/` — Firebase Functions backend (preserved).
-- `./src/` — recovered website source, including customer pages, admin portal, assets, styles, and browser-side modules.
+## Firebase
+Uses the existing Firebase project `devadvance`. Browser configuration contains only Firebase client configuration. Authentication uses Email/Password; customer records follow the existing Firestore rules. The callable request function is `createTestServiceRequest` in `europe-west1`.
 
-## Security requirements
-
-- Never commit provider API keys, wallet credentials, administrator passwords, private keys, or service-account JSON.
-- Browser-delivered configuration may contain Firebase public web app identifiers only; enforce access with Firebase Security Rules and server-side authorization.
-- Provider credentials must be stored in server-side environment configuration and accessed only by trusted backend functions.
-- Rotate credentials previously exposed in deployed browser JavaScript before enabling live VTU transactions.
+## Safety
+All service requests remain test-only. No payment is collected and no live provider is contacted. Do not add provider credentials, wallet secrets, admin passwords, or service-account keys to browser files or Git.
 
 ## Deployment
-
-Deploy the website from this repository only after the complete recovered source has been reviewed, secrets removed, and Firebase/API integration verified. Keep the Android app and backend build workflows unchanged.
+Set the Vercel project's Root Directory to `website` and deploy from the `main` branch. Firebase Functions and Firestore rules remain at repository root and are deployed separately.
