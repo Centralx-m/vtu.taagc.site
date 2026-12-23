@@ -121,10 +121,10 @@ function requirePermission(request, permission) {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to continue.");
   const role = staffRoleFromClaims(request.auth.token || {});
   const permissions = {
-    support: ["requests:read"],
+    support: ["requests:read", "support:reply"],
     operations: ["requests:read", "requests:update"],
-    admin: ["requests:read", "requests:update", "staff:read"],
-    super_admin: ["requests:read", "requests:update", "staff:read", "staff:manage"],
+    admin: ["requests:read", "requests:update", "staff:read", "support:reply"],
+    super_admin: ["requests:read", "requests:update", "staff:read", "staff:manage", "support:reply"],
   };
   if (!role || !permissions[role].includes(permission)) {
     throw new HttpsError("permission-denied", "Your staff role does not permit this action.");
@@ -291,4 +291,72 @@ exports.updateAdminServiceRequestStatus = onCall(
   },
 );
 
-exports._test = { validateServiceRequest, validateAdminStatusUpdate, validateStaffAccess, staffRoleFromClaims };
+
+function validateSupportReply(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new HttpsError("invalid-argument", "A valid support reply is required.");
+  }
+  const uid = typeof data.uid === "string" ? data.uid.trim() : "";
+  const requestId = typeof data.requestId === "string" ? data.requestId.trim() : "";
+  const response = typeof data.response === "string" ? data.response.trim() : "";
+  if (!uid || uid.length > 128 || !requestId || requestId.length > 150) {
+    throw new HttpsError("invalid-argument", "Customer and support request reference are required.");
+  }
+  if (response.length < 2 || response.length > 2000) {
+    throw new HttpsError("invalid-argument", "Reply must be 2–2,000 characters.");
+  }
+  return { uid, requestId, response };
+}
+
+exports.listAdminSupportRequests = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requirePermission(request, "requests:read");
+    const snapshot = await db.collectionGroup("supportRequests")
+      .orderBy("createdAt", "desc").limit(100).get();
+    const items = snapshot.docs.map((doc) => {
+      const item = doc.data();
+      return {
+        requestId: doc.id,
+        uid: doc.ref.parent.parent.id,
+        email: item.email || null,
+        category: item.category || null,
+        subject: item.subject || null,
+        message: item.message || null,
+        status: item.status || "open",
+        response: item.response || null,
+        createdAt: item.createdAt?.toDate ? item.createdAt.toDate().toISOString() : null,
+      };
+    });
+    return { requests: items };
+  },
+);
+
+exports.replyAdminSupportRequest = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requirePermission(request, "support:reply");
+    const { uid, requestId, response } = validateSupportReply(request.data);
+    const ref = db.collection("customers").doc(uid).collection("supportRequests").doc(requestId);
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError("not-found", "Support request not found.");
+    await ref.update({
+      response,
+      status: "answered",
+      respondedAt: FieldValue.serverTimestamp(),
+      respondedBy: request.auth.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    await db.collection("customers").doc(uid).collection("notifications").add({
+      type: "support_reply",
+      title: "TAAGC Support replied",
+      message: response,
+      supportRequestId: requestId,
+      isRead: false,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return { requestId, status: "answered", message: "Support reply sent to customer." };
+  },
+);
+
+exports._test = { validateServiceRequest, validateAdminStatusUpdate, validateStaffAccess, validateSupportReply, staffRoleFromClaims };
