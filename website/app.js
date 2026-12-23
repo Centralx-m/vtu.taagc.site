@@ -1,0 +1,40 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, query, orderBy, limit, getDocs, serverTimestamp, addDoc } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-functions.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB5OLcbZ8qcdinFHopdYzc8oBRsJ4C0tvA",
+  authDomain: "devadvance.firebaseapp.com",
+  projectId: "devadvance",
+  storageBucket: "devadvance.firebasestorage.app",
+  messagingSenderId: "635114489796"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const functions = getFunctions(app, "europe-west1");
+const $ = (s) => document.querySelector(s);
+const show = (el, message, type="") => { el.textContent=message; el.className="notice"+(type?" "+type:""); };
+const errorText = (e) => ({ "auth/email-already-in-use":"This email already has an account.","auth/invalid-credential":"Email or password is incorrect.","auth/weak-password":"Choose a stronger password (at least 6 characters).","auth/invalid-email":"Enter a valid email address.","permission-denied":"Your account is not allowed to perform this action." }[e.code] || e.message || "Something went wrong. Please try again.");
+let currentUser=null;
+
+$("#year").textContent=new Date().getFullYear();
+document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));$("#login-form").classList.toggle("hidden",b.dataset.tab!=="login");$("#register-form").classList.toggle("hidden",b.dataset.tab!=="register");$("#auth-message").classList.add("hidden")}));
+$("#login-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget;const b=f.querySelector("button");b.disabled=true;try{await signInWithEmailAndPassword(auth,f.email.value.trim(),f.password.value);f.reset()}catch(err){show($("#auth-message"),errorText(err),"error")}finally{b.disabled=false}});
+$("#register-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button");b.disabled=true;try{const name=f.fullName.value.trim();const cred=await createUserWithEmailAndPassword(auth,f.email.value.trim(),f.password.value);await updateProfile(cred.user,{displayName:name});await setDoc(doc(db,"customers",cred.user.uid),{uid:cred.user.uid,fullName:name,email:cred.user.email,emailVerified:false,accountStatus:"active",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});await sendEmailVerification(cred.user);show($("#auth-message"),"Account created. Check your email and verify your address before using the customer portal.","success");f.reset()}catch(err){show($("#auth-message"),errorText(err),"error")}finally{b.disabled=false}});
+$("#logout").addEventListener("click",()=>signOut(auth));
+document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>openPage(b.dataset.page)));
+document.querySelectorAll("[data-service]").forEach(b=>b.addEventListener("click",()=>{openPage("services");$("#service-select").value=b.dataset.service;toggleNetwork()}));
+$("#service-select").addEventListener("change",toggleNetwork);
+function toggleNetwork(){const needs=["Airtime","Mobile data"].includes($("#service-select").value);$("#network-wrap").classList.toggle("hidden",!needs);$("#network-wrap select").required=needs}
+function openPage(name){document.querySelectorAll(".nav-btn").forEach(b=>b.classList.toggle("active",b.dataset.page===name));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p.id!=="page-"+name));if(name==="history")loadHistory();if(name==="notifications")loadNotifications();if(name==="profile")loadProfile()}
+async function loadProfile(){if(!currentUser)return;const s=await getDoc(doc(db,"customers",currentUser.uid));const d=s.data()||{};$("#profile-form").fullName.value=d.fullName||currentUser.displayName||"";$("#profile-form").email.value=currentUser.email||""}
+async function loadHistory(){const el=$("#history-list");el.textContent="Loading…";try{const q=query(collection(db,"customers",currentUser.uid,"serviceRequests"),orderBy("createdAt","desc"),limit(30));const snap=await getDocs(q);el.innerHTML=snap.empty?"No service requests yet.":snap.docs.map(d=>{const x=d.data();return `<div class="list-item"><div><strong>${escapeHtml(x.service||"Service request")}</strong><div class="small">${escapeHtml(x.recipient||"")} · ${escapeHtml(x.status||"")}</div></div><strong>₦${Number(x.amount||0).toLocaleString("en-NG")}</strong></div>`}).join("")}catch(e){el.textContent=errorText(e)}}
+async function loadNotifications(){const el=$("#notification-list");el.textContent="Loading…";try{const snap=await getDocs(query(collection(db,"customers",currentUser.uid,"notifications"),orderBy("createdAt","desc"),limit(50)));const unread=snap.docs.filter(d=>!d.data().isRead).length;$("#unread-count").textContent=unread?String(unread):"";el.innerHTML=snap.empty?"No notifications yet.":snap.docs.map(d=>{const x=d.data();return `<div class="list-item"><div><strong>${escapeHtml(x.title||"Notification")}</strong><div class="small">${escapeHtml(x.message||"")}</div></div><span class="small">${x.isRead?"Read":"New"}</span></div>`}).join("")}catch(e){el.textContent=errorText(e)}}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("#service-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button");b.disabled=true;try{const data={service:f.service.value,recipient:f.recipient.value.trim(),amount:Number(f.amount.value),network:["Airtime","Mobile data"].includes(f.service.value)?f.network.value:""};const call=httpsCallable(functions,"createTestServiceRequest");const result=await call(data);show($("#service-message"),result.data.message+" Reference: "+result.data.requestId,"success");f.reset();toggleNetwork()}catch(err){show($("#service-message"),errorText(err),"error")}finally{b.disabled=false}});
+$("#support-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button");b.disabled=true;try{await addDoc(collection(db,"customers",currentUser.uid,"supportRequests"),{uid:currentUser.uid,email:currentUser.email,category:f.category.value,subject:f.subject.value.trim(),message:f.message.value.trim(),status:"open",createdAt:serverTimestamp()});show($("#support-message"),"Your support message has been submitted.","success");f.reset()}catch(err){show($("#support-message"),errorText(err),"error")}finally{b.disabled=false}});
+$("#profile-form").addEventListener("submit",async e=>{e.preventDefault();try{const name=e.currentTarget.fullName.value.trim();await updateDoc(doc(db,"customers",currentUser.uid),{fullName:name,updatedAt:serverTimestamp()});await updateProfile(currentUser,{displayName:name});show($("#profile-message"),"Profile updated.","success");$("#welcome-title").textContent="Welcome, "+name}catch(err){show($("#profile-message"),errorText(err),"error")}});
+onAuthStateChanged(auth,async user=>{currentUser=user;$("#auth-view").classList.toggle("hidden",!!user);$("#app-view").classList.toggle("hidden",!user);$("#logout").classList.toggle("hidden",!user);$("#user-label").textContent=user?.email||"";if(user){try{const snap=await getDoc(doc(db,"customers",user.uid));const name=snap.data()?.fullName||user.displayName||"there";$("#welcome-title").textContent="Welcome, "+name;openPage("overview")}catch(e){show($("#auth-message"),errorText(e),"error")}}});
+toggleNetwork();
