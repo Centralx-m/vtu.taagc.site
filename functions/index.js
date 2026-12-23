@@ -13,6 +13,8 @@ const ALLOWED_SERVICES = new Set([
   "TV subscriptions",
 ]);
 const ALLOWED_NETWORKS = new Set(["MTN", "Airtel", "Glo", "9mobile"]);
+const ALLOWED_TV_PROVIDERS = new Set(["DStv", "GOtv", "StarTimes"]);
+const ALLOWED_METER_TYPES = new Set(["Prepaid", "Postpaid"]);
 
 function validateServiceRequest(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -23,6 +25,8 @@ function validateServiceRequest(data) {
   const recipient = typeof data.recipient === "string" ? data.recipient.trim() : "";
   const amount = Number(data.amount);
   const network = typeof data.network === "string" ? data.network.trim() : "";
+  const provider = typeof data.provider === "string" ? data.provider.trim() : "";
+  const meterType = typeof data.meterType === "string" ? data.meterType.trim() : "";
 
   if (!ALLOWED_SERVICES.has(service)) {
     throw new HttpsError("invalid-argument", "Choose a supported service.");
@@ -40,7 +44,27 @@ function validateServiceRequest(data) {
     throw new HttpsError("invalid-argument", "Network must not be supplied for this service.");
   }
 
-  return { service, recipient, amount, network: network || null };
+  if (service === "TV subscriptions" && !ALLOWED_TV_PROVIDERS.has(provider)) {
+    throw new HttpsError("invalid-argument", "Choose a supported TV provider.");
+  }
+  if (service !== "TV subscriptions" && provider !== "") {
+    throw new HttpsError("invalid-argument", "TV provider must not be supplied for this service.");
+  }
+  if (service === "Electricity" && !ALLOWED_METER_TYPES.has(meterType)) {
+    throw new HttpsError("invalid-argument", "Choose a supported electricity meter type.");
+  }
+  if (service !== "Electricity" && meterType !== "") {
+    throw new HttpsError("invalid-argument", "Meter type must not be supplied for this service.");
+  }
+
+  return {
+    service,
+    recipient,
+    amount,
+    network: network || null,
+    provider: provider || null,
+    meterType: meterType || null,
+  };
 }
 
 exports.createTestServiceRequest = onCall(
