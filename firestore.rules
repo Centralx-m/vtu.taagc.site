@@ -35,7 +35,8 @@ service cloud.firestore {
             'uid', 'email', 'category', 'subject', 'message', 'status', 'createdAt'
           ])
           && request.resource.data.status == 'open'
-          && request.resource.data.category is string
+          && request.resource.data.category in ['info', 'partnership', 'support', 'report']
+          && request.resource.data.email == request.auth.token.email
           && request.resource.data.subject is string
           && request.resource.data.subject.size() >= 5
           && request.resource.data.subject.size() <= 100
