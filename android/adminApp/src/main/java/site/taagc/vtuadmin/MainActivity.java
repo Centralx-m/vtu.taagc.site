@@ -117,8 +117,62 @@ public class MainActivity extends Activity {
         serviceQueue.setOnClickListener(v->loadServiceQueue());
         Button supportQueue=button("Customer support inbox");content.addView(supportQueue);
         supportQueue.setOnClickListener(v->loadSupportQueue());
+        if("super_admin".equals(staffRole)) {
+            Button staff=button("Manage staff access");content.addView(staff);
+            staff.setOnClickListener(v->showStaffManagement());
+        }
         Button logout=button("Sign out");content.addView(logout);logout.setOnClickListener(v->{auth.signOut();staffRole="";showSignIn();});
         loadServiceQueue();
+    }
+
+    private void showStaffManagement() {
+        if(!"super_admin".equals(staffRole)){toast("Only the super administrator can manage staff access.");return;}
+        start("Staff Access Management");
+        panel("ROLE CONTROL","Assign or remove Support, Operations and Admin roles. Changes take effect after the staff member signs in again.");
+        EditText uid=field("Firebase user UID",false);
+        Button support=button("Assign SUPPORT role");content.addView(support);
+        support.setOnClickListener(v->changeStaffRole(uid,"support",support));
+        Button operations=button("Assign OPERATIONS role");content.addView(operations);
+        operations.setOnClickListener(v->changeStaffRole(uid,"operations",operations));
+        Button admin=button("Assign ADMIN role");content.addView(admin);
+        admin.setOnClickListener(v->changeStaffRole(uid,"admin",admin));
+        Button remove=button("REMOVE STAFF ACCESS");content.addView(remove);
+        remove.setOnClickListener(v->changeStaffRole(uid,null,remove));
+        Button refresh=button("Refresh staff list");content.addView(refresh);
+        refresh.setOnClickListener(v->loadStaffList());
+        loadStaffList();
+    }
+
+    private void changeStaffRole(EditText uidField,String role,Button control) {
+        if(!"super_admin".equals(staffRole)){toast("Permission denied.");return;}
+        String uid=uidField.getText().toString().trim();
+        if(uid.isEmpty()){toast("Enter the staff member Firebase UID.");return;}
+        Map<String,Object> data=new HashMap<>();data.put("uid",uid);data.put("role",role);
+        control.setEnabled(false);control.setText("Updating access…");
+        functions.getHttpsCallable("setStaffAccess").call(data).addOnCompleteListener(task->{
+            control.setEnabled(true);
+            control.setText(role==null?"REMOVE STAFF ACCESS":"Assign "+role.toUpperCase()+" role");
+            if(!task.isSuccessful()){toast("Staff access update failed: "+message(task.getException()));return;}
+            toast(role==null?"Staff access removed.":"Staff role assigned. The staff member must sign in again.");
+            loadStaffList();
+        });
+    }
+
+    private void loadStaffList() {
+        if(!"super_admin".equals(staffRole)){toast("Permission denied.");return;}
+        functions.getHttpsCallable("listStaffAccess").call().addOnCompleteListener(task->{
+            if(!task.isSuccessful()){panel("STAFF LIST UNAVAILABLE",message(task.getException()));return;}
+            Object raw=((Map<?,?>)task.getResult().getData()).get("staff");
+            if(!(raw instanceof List)||((List<?>)raw).isEmpty()){panel("NO STAFF RECORDS","No staff access records were returned.");return;}
+            for(Object item:(List<?>)raw) {
+                if(!(item instanceof Map))continue;
+                Map<?,?> person=(Map<?,?>)item;
+                panel("STAFF MEMBER", "Email: "+str(person.get("email"))
+                    +"\\nRole: "+str(person.get("role"))
+                    +"\\nUID: "+str(person.get("uid"))
+                    +"\\nStatus: "+(Boolean.TRUE.equals(person.get("active"))?"Active":"Inactive"));
+            }
+        });
     }
 
     private void loadServiceQueue() {
