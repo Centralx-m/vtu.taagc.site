@@ -199,36 +199,151 @@ public class MainActivity extends Activity {
     private void showProfile() {
         shell("Profile");
         FirebaseUser user=auth.getCurrentUser();
-        if(user!=null) {
-            card("YOUR ACCOUNT",user.getEmail()+"\nEmail verified: "+(user.isEmailVerified()?"Yes":"No"),panel);
-            if(!user.isEmailVerified()) {
-                Button verify=action("Resend verification email");
-                verify.setOnClickListener(v->{user.sendEmailVerification().addOnCompleteListener(task->toast(task.isSuccessful()?"Verification email sent. Check your inbox and spam folder.":errorMessage(task.getException())));});
-                Button refresh=action("I have verified — refresh status");
-                refresh.setOnClickListener(v->user.reload().addOnCompleteListener(task->{if(task.isSuccessful()){if(auth.getCurrentUser()!=null&&auth.getCurrentUser().isEmailVerified())toast("Email verified successfully.");showProfile();}else toast(errorMessage(task.getException()));}));
-            }
-            Button signOut=action("Sign out");
-            signOut.setOnClickListener(v->{auth.signOut();showProfile();toast("You have signed out.");});
+
+        if(user==null) {
+            LinearLayout welcome=new LinearLayout(this);
+            welcome.setOrientation(LinearLayout.VERTICAL);
+            welcome.setGravity(Gravity.CENTER);
+            welcome.setPadding(20,24,20,24);
+            welcome.setBackground(shape(panel,gold,24));
+            TextView emblem=txt("🦅",48,gold,true);
+            emblem.setGravity(Gravity.CENTER);
+            welcome.addView(emblem,new LinearLayout.LayoutParams(-1,64));
+            TextView heading=txt("WELCOME TO TAAGC VTU",20,white,true);
+            heading.setGravity(Gravity.CENTER);
+            heading.setPadding(0,12,0,5);
+            welcome.addView(heading);
+            TextView intro=txt("Sign in or create your customer account to manage your wallet, access VTU services and track every request.",13,Color.LTGRAY,false);
+            intro.setGravity(Gravity.CENTER);
+            welcome.addView(intro);
+            LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,-2);
+            wp.setMargins(0,0,0,16);
+            content.addView(welcome,wp);
+
+            card("CUSTOMER SIGN IN","Use your registered email address and password.",panel);
+            EditText email=input("Email address",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            EditText password=input("Password",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            Button login=action("SIGN IN");
+            login.setTextSize(15);
+            login.setMinHeight(56);
+            login.setOnClickListener(v->{
+                String em=email.getText().toString().trim(),pw=password.getText().toString();
+                if(!validEmail(em)||pw.isEmpty()){toast("Enter a valid email address and password.");return;}
+                login.setEnabled(false);login.setText("Signing in…");
+                auth.signInWithEmailAndPassword(em,pw).addOnCompleteListener(task->{
+                    login.setEnabled(true);login.setText("SIGN IN");
+                    if(task.isSuccessful()){showProfile();toast("Welcome back to TAAGC VTU.");}
+                    else toast(errorMessage(task.getException()));
+                });
+            });
+            Button register=action("CREATE CUSTOMER ACCOUNT");
+            register.setMinHeight(54);
+            register.setOnClickListener(v->{
+                String em=email.getText().toString().trim(),pw=password.getText().toString();
+                if(!validEmail(em)||pw.length()<6){toast("Enter a valid email and a password of at least 6 characters.");return;}
+                register.setEnabled(false);register.setText("Creating account…");
+                auth.createUserWithEmailAndPassword(em,pw).addOnCompleteListener(task->{
+                    register.setEnabled(true);register.setText("CREATE CUSTOMER ACCOUNT");
+                    if(!task.isSuccessful()){toast(errorMessage(task.getException()));return;}
+                    FirebaseUser created=auth.getCurrentUser();
+                    if(created==null){toast("Account created. Please sign in.");showProfile();return;}
+                    created.sendEmailVerification().addOnCompleteListener(mail->{
+                        showProfile();
+                        toast(mail.isSuccessful()?"Account created. Check your email to verify your account.":"Account created, but the verification email could not be sent. Use Resend verification.");
+                    });
+                });
+            });
+            Button reset=action("FORGOT PASSWORD?");
+            reset.setTextColor(gold);
+            reset.setBackground(shape(Color.TRANSPARENT,gold,16));
+            reset.setOnClickListener(v->{
+                String em=email.getText().toString().trim();
+                if(!validEmail(em)){toast("Enter your registered email address first.");return;}
+                auth.sendPasswordResetEmail(em).addOnCompleteListener(task->toast(task.isSuccessful()?"Password reset email sent. Check your inbox.":errorMessage(task.getException())));
+            });
+            card("ACCOUNT SECURITY","Never share your password or verification links. TAAGC support will not ask you to disclose your password.",panel);
+            card("CUSTOMER SUPPORT","For account assistance, contact admin@taagc.site.",panel);
             return;
         }
-        card("CUSTOMER ACCOUNT","Register with your email address or sign in to your existing TAAGC VTU account.",panel);
-        EditText email=input("Email address",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText password=input("Password (minimum 6 characters)",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        Button login=action("Sign in");
-        login.setOnClickListener(v->{String em=email.getText().toString().trim(),pw=password.getText().toString();
-            if(!validEmail(em)||pw.isEmpty()){toast("Enter a valid email and password.");return;}
-            login.setEnabled(false); auth.signInWithEmailAndPassword(em,pw).addOnCompleteListener(task->{login.setEnabled(true);if(task.isSuccessful()){FirebaseUser u=auth.getCurrentUser();toast(u!=null&&u.isEmailVerified()?"Signed in successfully.":"Signed in. Please verify your email.");showProfile();}else toast(errorMessage(task.getException()));});
+
+        String emailAddress=user.getEmail()==null?"Email not available":user.getEmail();
+        String displayName=user.getDisplayName();
+        if(displayName==null||displayName.trim().isEmpty())displayName="TAAGC Customer";
+        boolean verified=user.isEmailVerified();
+
+        LinearLayout identity=new LinearLayout(this);
+        identity.setOrientation(LinearLayout.VERTICAL);
+        identity.setGravity(Gravity.CENTER);
+        identity.setPadding(18,20,18,20);
+        identity.setBackground(shape(panel,gold,24));
+        TextView avatar=txt("👤",42,gold,true);
+        avatar.setGravity(Gravity.CENTER);
+        identity.addView(avatar,new LinearLayout.LayoutParams(-1,60));
+        TextView customerName=txt(displayName,21,white,true);
+        customerName.setGravity(Gravity.CENTER);
+        customerName.setPadding(0,10,0,4);
+        identity.addView(customerName);
+        TextView customerEmail=txt(emailAddress,13,Color.LTGRAY,false);
+        customerEmail.setGravity(Gravity.CENTER);
+        identity.addView(customerEmail);
+        TextView state=txt(verified?"●  VERIFIED CUSTOMER":"●  EMAIL VERIFICATION REQUIRED",12,verified?Color.rgb(75,210,145):gold,true);
+        state.setGravity(Gravity.CENTER);
+        state.setPadding(0,12,0,0);
+        identity.addView(state);
+        LinearLayout.LayoutParams identityParams=new LinearLayout.LayoutParams(-1,-2);
+        identityParams.setMargins(0,0,0,16);
+        content.addView(identity,identityParams);
+
+        card("ACCOUNT OVERVIEW",
+            "Account status: "+(verified?"Active — email verified":"Pending email verification")
+            +"\nSign-in method: Email and password"
+            +"\nCustomer ID: "+user.getUid(),panel);
+
+        card("ACCOUNT VERIFICATION",
+            verified?"Your email address has been verified. You can access the customer services currently enabled on the platform."
+            :"Verify your email address to unlock customer service requests. Check your inbox and spam folder for the verification link.",panel);
+
+        if(!verified) {
+            Button verify=action("RESEND VERIFICATION EMAIL");
+            verify.setMinHeight(54);
+            verify.setOnClickListener(v->{
+                verify.setEnabled(false);
+                user.sendEmailVerification().addOnCompleteListener(task->{
+                    verify.setEnabled(true);
+                    toast(task.isSuccessful()?"Verification email sent. Check your inbox and spam folder.":errorMessage(task.getException()));
+                });
+            });
+            Button refresh=action("I HAVE VERIFIED — REFRESH STATUS");
+            refresh.setTextColor(gold);
+            refresh.setBackground(shape(Color.TRANSPARENT,gold,16));
+            refresh.setOnClickListener(v->user.reload().addOnCompleteListener(task->{
+                if(task.isSuccessful()){showProfile();toast(auth.getCurrentUser()!=null&&auth.getCurrentUser().isEmailVerified()?"Email verification confirmed.":"Verification is not confirmed yet. Open the email link and try again.");}
+                else toast(errorMessage(task.getException()));
+            }));
+        }
+
+        card("SECURITY & PASSWORD","If you need to change a forgotten password, request a secure reset link sent to your registered email address.",panel);
+        Button reset=action("SEND PASSWORD RESET LINK");
+        reset.setOnClickListener(v->{
+            reset.setEnabled(false);
+            auth.sendPasswordResetEmail(emailAddress).addOnCompleteListener(task->{
+                reset.setEnabled(true);
+                toast(task.isSuccessful()?"Password reset link sent to "+emailAddress: errorMessage(task.getException()));
+            });
         });
-        Button register=action("Create account");
-        register.setOnClickListener(v->{String em=email.getText().toString().trim(),pw=password.getText().toString();
-            if(!validEmail(em)||pw.length()<6){toast("Enter a valid email and a password of at least 6 characters.");return;}
-            register.setEnabled(false);auth.createUserWithEmailAndPassword(em,pw).addOnCompleteListener(task->{register.setEnabled(true);
-                if(task.isSuccessful()){FirebaseUser u=auth.getCurrentUser();if(u!=null)u.sendEmailVerification().addOnCompleteListener(mail->{toast(mail.isSuccessful()?"Account created. Verification email sent. Verify before using services.":"Account created, but verification email could not be sent. Use Resend verification from Profile.");showProfile();});}
-                else toast(errorMessage(task.getException()));});
-        });
-        Button reset=action("Reset password");
-        reset.setOnClickListener(v->{String em=email.getText().toString().trim();if(!validEmail(em)){toast("Enter your email address first.");return;}
-            auth.sendPasswordResetEmail(em).addOnCompleteListener(task->toast(task.isSuccessful()?"Password reset email sent.":"Unable to send reset email: "+errorMessage(task.getException())));});
+
+        card("HELP & SUPPORT","For account, wallet or service assistance, submit a support request from the Support tab or email admin@taagc.site.",panel);
+        Button support=action("CONTACT CUSTOMER SUPPORT");
+        support.setTextColor(gold);
+        support.setBackground(shape(Color.TRANSPARENT,gold,16));
+        support.setOnClickListener(v->showSupport());
+
+        Button signOut=action("SIGN OUT");
+        signOut.setTextSize(15);
+        signOut.setMinHeight(56);
+        signOut.setBackground(shape(Color.rgb(115,35,43),gold,16));
+        signOut.setTextColor(white);
+        signOut.setOnClickListener(v->{auth.signOut();showProfile();toast("You have signed out securely.");});
     }
 
     private boolean validEmail(String email){return Patterns.EMAIL_ADDRESS.matcher(email).matches();}
