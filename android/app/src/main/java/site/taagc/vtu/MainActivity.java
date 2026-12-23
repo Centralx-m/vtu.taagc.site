@@ -258,16 +258,20 @@ public class MainActivity extends Activity {
             balance.setText(visible[0] ? (code.equals("USD") ? "$0.00" : "₦0.00") : "••••••••");
             visibility.setText(visible[0] ? "👁" : "🙈");
         });
+        final long[] availableMinor = {0L, 0L};
+        final boolean[] walletLoaded = {false};
         currency.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
-                String code = position == 1 ? "USD" : "NGN";
-                balance.setText(!visible[0] ? "••••••••" : (code.equals("USD") ? "$0.00" : "₦0.00"));
-                balanceNote.setText(code.equals("USD")
-                    ? "USD display selected • FX conversion is not activated."
-                    : "Wallet balance is not live-connected yet.");
+                updateWalletBalanceDisplay(balance, balanceNote, currency, visible, availableMinor, walletLoaded[0]);
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
         });
+        visibility.setOnClickListener(v -> {
+            visible[0] = !visible[0];
+            visibility.setText(visible[0] ? "👁" : "🙈");
+            updateWalletBalanceDisplay(balance, balanceNote, currency, visible, availableMinor, walletLoaded[0]);
+        });
+        loadWalletSummary(balance, balanceNote, currency, visible, availableMinor, walletLoaded);
 
         LinearLayout walletActions = new LinearLayout(this);
         walletActions.setOrientation(LinearLayout.HORIZONTAL);
@@ -321,6 +325,47 @@ public class MainActivity extends Activity {
         content.addView(trust, trustParams);
     }
 
+    private void updateWalletBalanceDisplay(TextView balance, TextView note, Spinner currency,
+            boolean[] visible, long[] availableMinor, boolean loaded) {
+        String code = currency.getSelectedItem() == null ? "NGN" : currency.getSelectedItem().toString();
+        int index = "USD".equals(code) ? 1 : 0;
+        String symbol = index == 1 ? "$" : "₦";
+        balance.setText(!visible[0] ? "••••••••"
+            : symbol + String.format(Locale.US, "%,.2f", availableMinor[index] / 100.0));
+        if (!loaded) note.setText("Loading secure wallet balance…");
+        else note.setText("Secure wallet ledger • " + code + " available balance");
+    }
+
+    private void loadWalletSummary(TextView balance, TextView note, Spinner currency,
+            boolean[] visible, long[] availableMinor, boolean[] walletLoaded) {
+        FirebaseFunctions.getInstance("europe-west1").getHttpsCallable("getWalletSummary")
+            .call().addOnCompleteListener(task -> {
+                if (!task.isSuccessful() || task.getResult() == null
+                        || !(task.getResult().getData() instanceof Map)) {
+                    note.setText("Wallet balance unavailable • please retry");
+                    return;
+                }
+                Map<?,?> response = (Map<?,?>) task.getResult().getData();
+                Object rawBalances = response.get("balances");
+                if (rawBalances instanceof Map) {
+                    Map<?,?> balances = (Map<?,?>) rawBalances;
+                    for (int i = 0; i < 2; i++) {
+                        String code = i == 0 ? "NGN" : "USD";
+                        Object rawItem = balances.get(code);
+                        if (rawItem instanceof Map) {
+                            Object rawAmount = ((Map<?,?>) rawItem).get("availableMinor");
+                            if (rawAmount instanceof Number) {
+                                long amount = ((Number) rawAmount).longValue();
+                                availableMinor[i] = Math.max(0L, amount);
+                            }
+                        }
+                    }
+                }
+                walletLoaded[0] = true;
+                updateWalletBalanceDisplay(balance, note, currency, visible, availableMinor, true);
+            });
+    }
+
     private void showWalletAction(String title, String message) {
         shell("Wallet");
         card(title.toUpperCase(), message, panel);
@@ -330,8 +375,27 @@ public class MainActivity extends Activity {
 
     private void showWallet() {
         shell("Wallet");
-        card("MY WALLET", "Your available balance and wallet activity will appear here once the secure live wallet ledger is connected.", panel);
-        card("WALLET STATUS", "Test wallet only • No real funds are stored or moved yet.", panel);
+        card("MY WALLET", "Your balance is retrieved from the authenticated, server-managed wallet ledger. Customers cannot edit wallet balances from the app.", panel);
+        TextView walletBalance = txt("Loading secure wallet balance…", 28, gold, true);
+        walletBalance.setGravity(Gravity.CENTER);
+        content.addView(walletBalance);
+        TextView walletCurrencyNote = txt("NGN wallet balance", 12, Color.LTGRAY, false);
+        walletCurrencyNote.setGravity(Gravity.CENTER);
+        content.addView(walletCurrencyNote);
+        Spinner walletCurrency = choice("Display currency", new String[]{"NGN", "USD"});
+        final long[] walletAmounts = {0L, 0L};
+        final boolean[] walletLoaded = {false};
+        loadWalletSummary(walletBalance, walletCurrencyNote, walletCurrency, new boolean[]{true}, walletAmounts, walletLoaded);
+        walletCurrency.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                String code = position == 1 ? "USD" : "NGN";
+                long amount = walletAmounts[position == 1 ? 1 : 0];
+                walletBalance.setText((position == 1 ? "$" : "₦") + String.format(Locale.US, "%,.2f", amount / 100.0));
+                walletCurrencyNote.setText(code + " ledger balance • no automatic currency conversion");
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        card("WALLET STATUS", "Wallet credits and withdrawals remain disabled until verified payment and payout integrations are activated.", panel);
         Button add = action("TOP UP WALLET");
         add.setOnClickListener(v -> showWalletAction("Top Up", "Secure wallet funding is awaiting payment gateway integration."));
         Button cashOut = action("WITHDRAW FUNDS");
