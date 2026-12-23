@@ -19,6 +19,7 @@ All service requests remain test-only. No payment is collected and no live provi
 - Static application shell can be loaded from cache when offline; account authentication and Firebase actions still require internet access.
 - Customers can mark notifications as read.
 - Unverified users can resend verification email or refresh verification status.
+- Customers can request a password-reset email from the sign-in screen.
 
 ## Deployment
 Vercel project `taagc-data` is configured with Root Directory `website` and deploys from `main`. Firebase Functions and Firestore rules remain at repository root and are deployed separately.
