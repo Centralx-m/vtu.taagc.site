@@ -342,8 +342,10 @@ public class MainActivity extends Activity {
         FirebaseUser user=auth.getCurrentUser();
         if(user==null||!user.isEmailVerified()){showProfile();toast(user==null?"Sign in to view your activity.":"Verify your email to view your activity.");return;}
         shell("Activity");
-        card("YOUR SERVICE REQUESTS","Recent requests submitted from this customer account.",panel);
-        TextView loading=txt("Loading request history…",14,white,false); content.addView(loading);
+        card("TRANSACTION HISTORY","Track your VTU requests, amounts and processing status.",panel);
+        TextView loading=txt("Loading your transactions…",14,white,false);
+        loading.setPadding(4,12,4,12);
+        content.addView(loading);
         FirebaseFirestore.getInstance().collection("customers").document(user.getUid())
             .collection("serviceRequests").orderBy("createdAt",Query.Direction.DESCENDING).limit(40).get()
             .addOnCompleteListener(task->{
@@ -356,18 +358,52 @@ public class MainActivity extends Activity {
                     card("NO REQUESTS YET","Your submitted service requests will appear here.",panel); return;
                 }
                 SimpleDateFormat format=new SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault());
+                TextView count=txt(task.getResult().size()+" RECENT TRANSACTIONS",12,Color.LTGRAY,true);
+                count.setPadding(3,8,3,10);
+                content.addView(count);
                 for(QueryDocumentSnapshot doc:task.getResult()){
                     String service=doc.getString("service");
                     String status=doc.getString("status");
                     String recipient=doc.getString("recipient");
                     Long amount=doc.getLong("amount");
                     Timestamp created=doc.getTimestamp("createdAt");
-                    String details=(service==null?"Service":service)+"\nRecipient: "+(recipient==null?"—":recipient)
-                        +"\nAmount: ₦"+(amount==null?"—":String.format(Locale.US,"%,d",amount))
-                        +"\nStatus: "+(status==null?"Unknown":status)
-                        +"\nReference: "+doc.getId()
-                        +(created==null?"":"\nSubmitted: "+format.format(created.toDate()));
-                    card((service==null?"SERVICE REQUEST":service.toUpperCase()),details,panel);
+                    String safeService=service==null?"VTU SERVICE":service.toUpperCase();
+                    String safeStatus=status==null?"STATUS UNKNOWN":status.replace('_',' ').toUpperCase();
+                    int statusColor=safeStatus.contains("COMPLETE")||safeStatus.contains("SUCCESS")?Color.rgb(65,190,125):
+                        safeStatus.contains("FAIL")||safeStatus.contains("REJECT")?Color.rgb(245,105,105):gold;
+
+                    LinearLayout transaction=new LinearLayout(this);
+                    transaction.setOrientation(LinearLayout.VERTICAL);
+                    transaction.setPadding(16,14,16,14);
+                    transaction.setBackground(shape(Color.rgb(8,31,76),Color.rgb(47,83,137),20));
+
+                    LinearLayout top=new LinearLayout(this);
+                    top.setOrientation(LinearLayout.HORIZONTAL);
+                    top.setGravity(Gravity.CENTER_VERTICAL);
+                    TextView name=txt(safeService,14,white,true);
+                    top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+                    TextView state=txt("● "+safeStatus,10,statusColor,true);
+                    state.setGravity(Gravity.CENTER);
+                    top.addView(state,new LinearLayout.LayoutParams(-2,-2));
+                    transaction.addView(top);
+
+                    TextView value=txt("₦"+(amount==null?"—":String.format(Locale.US,"%,d",amount)),24,gold,true);
+                    value.setPadding(0,12,0,8);
+                    transaction.addView(value);
+
+                    TextView recipientLine=txt("Recipient: "+(recipient==null?"—":recipient),12,Color.LTGRAY,false);
+                    transaction.addView(recipientLine);
+                    TextView reference=txt("Reference: "+doc.getId(),10,Color.LTGRAY,false);
+                    reference.setPadding(0,5,0,0);
+                    transaction.addView(reference);
+                    if(created!=null){
+                        TextView date=txt(format.format(created.toDate()),10,Color.LTGRAY,false);
+                        date.setPadding(0,5,0,0);
+                        transaction.addView(date);
+                    }
+                    LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);
+                    tp.setMargins(0,0,0,12);
+                    content.addView(transaction,tp);
                 }
             });
     }
