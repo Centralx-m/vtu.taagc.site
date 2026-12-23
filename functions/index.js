@@ -91,6 +91,7 @@ exports.createTestServiceRequest = onCall(
       paymentTaken: false,
       providerContacted: false,
       createdAt: FieldValue.serverTimestamp(),
+      statusHistory: [{ status: "received_test_request", note: "Request received in test mode.", at: Timestamp.now(), actorUid: "system" }],
     });
 
     return {
@@ -163,9 +164,14 @@ exports.listAdminServiceRequests = onCall(
         provider: item.provider || null,
         meterType: item.meterType || null,
         status: item.status || "unknown",
-        createdAt: item.createdAt || null,
-        updatedAt: item.updatedAt || null,
-        statusHistory: Array.isArray(item.statusHistory) ? item.statusHistory : [],
+        createdAt: item.createdAt?.toDate ? item.createdAt.toDate().toISOString() : null,
+        updatedAt: item.updatedAt?.toDate ? item.updatedAt.toDate().toISOString() : null,
+        statusHistory: Array.isArray(item.statusHistory) ? item.statusHistory.map((entry) => ({
+          status: entry.status || null,
+          note: entry.note || null,
+          at: entry.at?.toDate ? entry.at.toDate().toISOString() : null,
+          actorUid: entry.actorUid || null,
+        })) : [],
       }));
     return { requests: items };
   },
