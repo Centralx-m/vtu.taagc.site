@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
             GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{Color.argb(245,18,42,77), Color.argb(238,5,18,43)});
         glassBg.setCornerRadii(new float[]{0,0,dp(28),dp(28),dp(28),dp(28),0,0});
-        glassBg.setStroke(dp(1), Color.argb(190, gold));
+        glassBg.setStroke(dp(1), Color.argb(190, Color.red(gold), Color.green(gold), Color.blue(gold)));
         glass.setBackground(glassBg);
 
         LinearLayout brand = new LinearLayout(this);
@@ -168,7 +168,7 @@ public class MainActivity extends Activity {
             LinearLayout item = new LinearLayout(this);
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(dp(12), dp(11), dp(10), dp(11));
-            item.setBackground(shape(Color.argb(65,255,255,255), Color.argb(70,gold), 16));
+            item.setBackground(shape(Color.argb(65, 255, 255, 255), Color.argb(70, Color.red(gold), Color.green(gold), Color.blue(gold)), 16));
             TextView icon = txt(icons[i], 22, gold, true);
             icon.setGravity(Gravity.CENTER);
             item.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
