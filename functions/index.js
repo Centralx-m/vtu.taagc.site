@@ -2,6 +2,10 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { defineSecret } = require("firebase-functions/params");
+const crypto = require("node:crypto");
+
+const PAYSTACK_SECRET_KEY = defineSecret("PAYSTACK_SECRET_KEY");
 
 initializeApp();
 
@@ -141,6 +145,132 @@ exports.getWalletSummary = onCall(
       };
     });
     return { balances, entries, walletStatus: accountSnap.exists ? (accountSnap.data().status || "active") : "not_funded" };
+  },
+);
+
+// Paystack wallet funding. Secret is injected server-side and never sent to the Android app.
+exports.initializeWalletTopUp = onCall(
+  { region: REGION, secrets: [PAYSTACK_SECRET_KEY], enforceAppCheck: false },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to fund your wallet.");
+    if (request.auth.token.email_verified !== true || !request.auth.token.email) {
+      throw new HttpsError("permission-denied", "A verified email address is required.");
+    }
+    const amountNaira = Number(request.data?.amountNaira);
+    if (!Number.isSafeInteger(amountNaira) || amountNaira < 100 || amountNaira > 1000000) {
+      throw new HttpsError("invalid-argument", "Top-up must be between ₦100 and ₦1,000,000.");
+    }
+    const uid = request.auth.uid;
+    const reference = "TAAGC_" + crypto.randomUUID().replace(/-/g, "");
+    const paymentRef = db.collection("walletPayments").doc(reference);
+    await paymentRef.create({
+      uid, reference, amountMinor: amountNaira * 100, currency: "NGN",
+      provider: "paystack", status: "initializing",
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    try {
+      const response = await fetch("https://api.paystack.co/transaction/initialize", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + PAYSTACK_SECRET_KEY.value(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: request.auth.token.email,
+          amount: amountNaira * 100,
+          currency: "NGN",
+          reference,
+          metadata: { uid, purpose: "wallet_funding", platform: "TAAGC_VTU" },
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.status !== true || !result.data?.authorization_url) {
+        await paymentRef.update({ status: "initialization_failed", providerResponse: result.message || "Paystack initialization failed", updatedAt: FieldValue.serverTimestamp() });
+        throw new HttpsError("unavailable", "Payment initialization failed. No wallet funds were added.");
+      }
+      await paymentRef.update({
+        status: "pending",
+        accessCode: result.data.access_code,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return { reference, authorizationUrl: result.data.authorization_url, accessCode: result.data.access_code };
+    } catch (error) {
+      if (error instanceof HttpsError) throw error;
+      await paymentRef.update({ status: "initialization_failed", updatedAt: FieldValue.serverTimestamp() });
+      throw new HttpsError("unavailable", "Payment service is temporarily unavailable.");
+    }
+  },
+);
+
+exports.verifyWalletTopUp = onCall(
+  { region: REGION, secrets: [PAYSTACK_SECRET_KEY], enforceAppCheck: false },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to verify your payment.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("permission-denied", "Verify your email before funding your wallet.");
+    }
+    const reference = typeof request.data?.reference === "string" ? request.data.reference.trim() : "";
+    if (!/^TAAGC_[a-f0-9]{32}$/.test(reference)) {
+      throw new HttpsError("invalid-argument", "Invalid payment reference.");
+    }
+    const paymentRef = db.collection("walletPayments").doc(reference);
+    const paymentSnap = await paymentRef.get();
+    if (!paymentSnap.exists || paymentSnap.data().uid !== request.auth.uid) {
+      throw new HttpsError("not-found", "Payment reference not found.");
+    }
+    const payment = paymentSnap.data();
+    if (payment.status === "success") return { status: "success", reference, message: "Wallet was already credited." };
+    const response = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {
+      headers: { Authorization: "Bearer " + PAYSTACK_SECRET_KEY.value() },
+    });
+    const result = await response.json();
+    if (!response.ok || result.status !== true || !result.data) {
+      throw new HttpsError("unavailable", "Unable to verify payment with Paystack.");
+    }
+    const verified = result.data;
+    if (verified.status !== "success") {
+      if (["failed", "abandoned"].includes(verified.status)) {
+        await paymentRef.update({ status: verified.status, updatedAt: FieldValue.serverTimestamp() });
+      }
+      return { status: verified.status || "pending", reference, message: "Payment is not yet successful; wallet has not been credited." };
+    }
+    if (verified.reference !== reference || verified.currency !== "NGN"
+        || verified.amount !== payment.amountMinor
+        || verified.metadata?.uid !== request.auth.uid
+        || verified.metadata?.purpose !== "wallet_funding") {
+      await paymentRef.update({ status: "verification_mismatch", updatedAt: FieldValue.serverTimestamp() });
+      throw new HttpsError("failed-precondition", "Payment details did not match the pending wallet funding request.");
+    }
+    const accountRef = db.collection("walletAccounts").doc(request.auth.uid);
+    const entryRef = accountRef.collection("entries").doc(reference);
+    await db.runTransaction(async (transaction) => {
+      const [latestPayment, existingEntry, accountSnap] = await Promise.all([
+        transaction.get(paymentRef), transaction.get(entryRef), transaction.get(accountRef),
+      ]);
+      if (latestPayment.data()?.status === "success" || existingEntry.exists) return;
+      const account = accountSnap.exists ? accountSnap.data() : {};
+      const balances = account.balances || {};
+      const current = balances.NGN || {};
+      const availableMinor = Number.isSafeInteger(current.availableMinor) ? current.availableMinor : 0;
+      const reservedMinor = Number.isSafeInteger(current.reservedMinor) ? current.reservedMinor : 0;
+      const next = availableMinor + payment.amountMinor;
+      if (!Number.isSafeInteger(next)) throw new HttpsError("out-of-range", "Wallet balance limit reached.");
+      transaction.set(accountRef, {
+        status: "active",
+        balances: { ...balances, NGN: { availableMinor: next, reservedMinor } },
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      transaction.create(entryRef, {
+        type: "wallet_funding", status: "completed", currency: "NGN",
+        amountMinor: payment.amountMinor, reference,
+        provider: "paystack", createdAt: FieldValue.serverTimestamp(),
+      });
+      transaction.update(paymentRef, {
+        status: "success", verifiedAt: FieldValue.serverTimestamp(),
+        paystackTransactionId: String(verified.id), updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { status: "success", reference, amountMinor: payment.amountMinor, currency: "NGN", message: "Payment verified and wallet credited." };
   },
 );
 
