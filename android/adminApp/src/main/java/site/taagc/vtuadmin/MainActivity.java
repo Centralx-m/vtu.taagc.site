@@ -170,12 +170,50 @@ public class MainActivity extends Activity {
                         content.addView(reject);
                         reject.setOnClickListener(v->reviewWithdrawal(id,"reject",note,reject));
                     }
+                    else if("approved_pending_payout".equals(status)) {
+                        EditText transfer=field("Bank transfer reference (required to mark paid)",false);
+                        EditText payoutNote=field("Payout note / failure reason",false);
+                        Button paid=button("Confirm bank transfer completed");
+                        content.addView(paid);
+                        paid.setOnClickListener(v->settleWithdrawal(id,"paid",transfer,payoutNote,paid));
+                        Button failed=button("Mark payout failed and release funds");
+                        content.addView(failed);
+                        failed.setOnClickListener(v->settleWithdrawal(id,"failed",transfer,payoutNote,failed));
+                    }
                 }
             }
             Button refresh=button("Refresh withdrawal queue");content.addView(refresh);
             refresh.setOnClickListener(v->loadWithdrawalQueue());
             Button home=button("Back to dashboard");content.addView(home);
             home.setOnClickListener(v->showDashboard());
+        });
+    }
+
+
+    private void settleWithdrawal(String requestId,String outcome,EditText transfer,EditText note,Button control) {
+        if(!("admin".equals(staffRole)||"super_admin".equals(staffRole))) {
+            toast("Permission denied.");return;
+        }
+        String transferReference=transfer.getText().toString().trim();
+        if("paid".equals(outcome)&&transferReference.length()<3) {
+            toast("Enter the bank transfer reference after confirming the transfer.");return;
+        }
+        Map<String,Object> data=new HashMap<>();
+        data.put("requestId",requestId);
+        data.put("outcome",outcome);
+        data.put("transferReference",transferReference);
+        data.put("note",note.getText().toString().trim());
+        control.setEnabled(false);control.setText("Saving payout result…");
+        functions.getHttpsCallable("completeAdminWalletWithdrawal").call(data).addOnCompleteListener(task->{
+            if(!task.isSuccessful()) {
+                control.setEnabled(true);
+                control.setText("paid".equals(outcome)?"Confirm bank transfer completed":"Mark payout failed and release funds");
+                toast("Payout update failed: "+message(task.getException()));return;
+            }
+            toast("paid".equals(outcome)
+                ?"Withdrawal marked paid with transfer reference."
+                :"Payout marked failed; reserved funds returned to customer wallet.");
+            loadWithdrawalQueue();
         });
     }
 
