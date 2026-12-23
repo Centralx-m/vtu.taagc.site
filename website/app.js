@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, signOut, updateProfile, reload } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, updateProfile, reload } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, query, orderBy, limit, getDocs, serverTimestamp, addDoc } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-functions.js";
 
@@ -16,7 +16,7 @@ const db = getFirestore(app);
 const functions = getFunctions(app, "europe-west1");
 const $ = (s) => document.querySelector(s);
 const show = (el, message, type="") => { el.textContent=message; el.className="notice"+(type?" "+type:""); };
-const errorText = (e) => ({ "auth/email-already-in-use":"This email already has an account.","auth/invalid-credential":"Email or password is incorrect.","auth/weak-password":"Choose a stronger password (at least 6 characters).","auth/invalid-email":"Enter a valid email address.","permission-denied":"Your account is not allowed to perform this action." }[e.code] || e.message || "Something went wrong. Please try again.");
+const errorText = (e) => ({ "auth/email-already-in-use":"This email already has an account.","auth/invalid-credential":"Email or password is incorrect.","auth/weak-password":"Choose a stronger password (at least 6 characters).","auth/invalid-email":"Enter a valid email address.","auth/user-not-found":"No account was found for this email address.","auth/too-many-requests":"Too many attempts. Wait a little and try again.","permission-denied":"Your account is not allowed to perform this action." }[e.code] || e.message || "Something went wrong. Please try again.");
 let currentUser=null;
 
 $("#year").textContent=new Date().getFullYear();
@@ -24,6 +24,8 @@ document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()
 $("#login-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget;const b=f.querySelector("button");b.disabled=true;try{await signInWithEmailAndPassword(auth,f.email.value.trim(),f.password.value);f.reset()}catch(err){show($("#auth-message"),errorText(err),"error")}finally{b.disabled=false}});
 $("#register-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button");b.disabled=true;try{const name=f.fullName.value.trim();const cred=await createUserWithEmailAndPassword(auth,f.email.value.trim(),f.password.value);await updateProfile(cred.user,{displayName:name});await setDoc(doc(db,"customers",cred.user.uid),{uid:cred.user.uid,fullName:name,email:cred.user.email,emailVerified:false,accountStatus:"active",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});await sendEmailVerification(cred.user);show($("#auth-message"),"Account created. Check your email and verify your address before using the customer portal.","success");f.reset()}catch(err){show($("#auth-message"),errorText(err),"error")}finally{b.disabled=false}});
 $("#logout").addEventListener("click",()=>signOut(auth));
+$("#forgot-password").addEventListener("click",async()=>{const email=$("#login-form").email.value.trim();if(!email){show($("#auth-message"),"Enter your email address above first, then choose Forgot password.","error");$("#login-form").email.focus();return}const button=$("#forgot-password");button.disabled=true;try{await sendPasswordResetEmail(auth,email);show($("#auth-message"),"Password reset email sent. Check your inbox and spam folder.","success")}catch(err){show($("#auth-message"),errorText(err),"error")}finally{button.disabled=false}});
+
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>openPage(b.dataset.page)));
 document.querySelectorAll("[data-service]").forEach(b=>b.addEventListener("click",()=>{openPage("services");$("#service-select").value=b.dataset.service;toggleNetwork()}));
 $("#service-select").addEventListener("change",toggleNetwork);
