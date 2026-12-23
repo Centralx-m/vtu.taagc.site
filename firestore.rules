@@ -63,6 +63,12 @@ service cloud.firestore {
         allow read: if signedIn() && request.auth.uid == customerId;
         allow write: if false;
       }
+
+      match /serviceRequests/{requestId} {
+        // Requests are created only by the authenticated callable backend.
+        allow read: if signedIn() && request.auth.uid == customerId;
+        allow create, update, delete: if false;
+      }
     }
 
     match /{document=**} {
