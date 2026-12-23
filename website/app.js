@@ -95,7 +95,8 @@ $("#admin-request-list").addEventListener("click",async event=>{
     await loadAdminRequests();
   }catch(err){show($("#admin-message"),errorText(err),"error");button.disabled=false;button.textContent="Save status"}
 });
-\n$("#notification-list").addEventListener("click",async e=>{const button=e.target.closest("[data-notification-id]");if(!button||!currentUser)return;button.disabled=true;try{await updateDoc(doc(db,"customers",currentUser.uid,"notifications",button.dataset.notificationId),{isRead:true,readAt:serverTimestamp()});await loadNotifications()}catch(err){button.disabled=false;show($("#notification-list"),errorText(err),"error")}});
+
+$("#notification-list").addEventListener("click",async e=>{const button=e.target.closest("[data-notification-id]");if(!button||!currentUser)return;button.disabled=true;try{await updateDoc(doc(db,"customers",currentUser.uid,"notifications",button.dataset.notificationId),{isRead:true,readAt:serverTimestamp()});await loadNotifications()}catch(err){button.disabled=false;show($("#notification-list"),errorText(err),"error")}});
 function detailField(label,value){return `<div class="detail-field"><span class="small muted">${escapeHtml(label)}</span><strong>${escapeHtml(value??"Not provided")}</strong></div>`}
 async function showRequestDetails(requestId){
   if(!currentUser||!requestId)return;
