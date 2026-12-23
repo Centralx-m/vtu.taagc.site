@@ -176,10 +176,20 @@ public class MainActivity extends Activity {
 }
 
     private EditText input(String hint,int type) {
-        EditText e=new EditText(this); e.setSingleLine(true); e.setHint(hint); e.setInputType(type);
-        e.setTextColor(white); e.setHintTextColor(Color.LTGRAY); e.setPadding(14,10,14,10);
-        e.setBackground(shape(panel,Color.rgb(80,130,190),14));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.setMargins(0,7,0,7); content.addView(e,p); return e;
+        EditText e=new EditText(this);
+        e.setSingleLine(true);
+        e.setTextSize(16);
+        e.setMinHeight(58);
+        e.setHint(hint);
+        e.setInputType(type);
+        e.setTextColor(white);
+        e.setHintTextColor(Color.LTGRAY);
+        e.setPadding(16,12,16,12);
+        e.setBackground(shape(panel,Color.rgb(80,130,190),16));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.setMargins(0,8,0,8);
+        content.addView(e,p);
+        return e;
     }
     private Button action(String label) {
         Button b=new Button(this); b.setText(label); b.setAllCaps(false); b.setTextColor(navy);
@@ -245,18 +255,57 @@ public class MainActivity extends Activity {
         else if(tile.contains("Cable")) service="TV subscriptions";
         else {shell(tile);card(tile.toUpperCase(),hint+" This feature is not active yet.",panel);return;}
 
-        shell(tile); card(service.toUpperCase(),hint+"\nTEST MODE: no payment is taken and no provider is contacted.",panel);
+        shell(tile);
+        card(service.toUpperCase(),"Complete the details below to prepare your "+service.toLowerCase()+" request.\n\nTEST MODE: no payment is taken and no provider is contacted.",panel);
+
+        TextView detailsTitle=txt("TRANSACTION DETAILS",14,gold,true);
+        detailsTitle.setPadding(2,8,0,4);
+        content.addView(detailsTitle);
+
         Spinner option=null;
         if(service.equals("Airtime")||service.equals("Mobile data"))
-            option=choice("Mobile network",new String[]{"MTN","Airtel","Glo","9mobile"});
+            option=choice("Select mobile network",new String[]{"MTN","Airtel","Glo","9mobile"});
         else if(service.equals("Electricity"))
-            option=choice("Meter type",new String[]{"Prepaid","Postpaid"});
-        else option=choice("TV provider",new String[]{"DStv","GOtv","StarTimes"});
+            option=choice("Select meter type",new String[]{"Prepaid","Postpaid"});
+        else option=choice("Select TV provider",new String[]{"DStv","GOtv","StarTimes"});
 
-        EditText recipient=input(service.equals("Electricity")?"Meter number":service.equals("TV subscriptions")?"Smartcard / IUC number":"Mobile number",InputType.TYPE_CLASS_PHONE);
-        EditText amount=input("Amount in naira (₦50 - ₦1,000,000)",InputType.TYPE_CLASS_NUMBER);
+        TextView recipientLabel=txt(service.equals("Electricity")?"METER NUMBER":service.equals("TV subscriptions")?"SMARTCARD / IUC NUMBER":"RECIPIENT PHONE NUMBER",12,Color.LTGRAY,true);
+        recipientLabel.setPadding(2,8,0,0);
+        content.addView(recipientLabel);
+        EditText recipient=input(service.equals("Electricity")?"Enter meter number":service.equals("TV subscriptions")?"Enter smartcard / IUC number":"Enter mobile number",InputType.TYPE_CLASS_PHONE);
+
+        TextView amountLabel=txt("AMOUNT (NAIRA)",12,Color.LTGRAY,true);
+        amountLabel.setPadding(2,8,0,0);
+        content.addView(amountLabel);
+        EditText amount=input("Enter amount (₦50 - ₦1,000,000)",InputType.TYPE_CLASS_NUMBER);
+
+        TextView quickLabel=txt("QUICK AMOUNTS",11,Color.LTGRAY,true);
+        quickLabel.setPadding(2,8,0,2);
+        content.addView(quickLabel);
+        LinearLayout quickRow=new LinearLayout(this);
+        quickRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] quickAmounts={"100","200","500","1000"};
+        for(String value:quickAmounts){
+            Button quick=new Button(this);
+            quick.setText("₦"+value);
+            quick.setTextSize(12);
+            quick.setAllCaps(false);
+            quick.setTextColor(gold);
+            quick.setMinHeight(46);
+            quick.setPadding(2,0,2,0);
+            quick.setBackground(shape(panel,gold,14));
+            quick.setOnClickListener(v->amount.setText(value));
+            LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(0,-2,1);
+            qp.setMargins(3,5,3,8);
+            quickRow.addView(quick,qp);
+        }
+        content.addView(quickRow);
+
         Spinner selected=option;
-        Button submit=action("Submit test request");
+        Button submit=action("CONTINUE  →");
+        submit.setTextSize(15);
+        submit.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        submit.setMinHeight(58);
         submit.setOnClickListener(v->{
             String number=recipient.getText().toString().trim();
             String amountText=amount.getText().toString().trim();
