@@ -139,7 +139,7 @@ public class MainActivity extends Activity {
         wallet.setPadding(20,18,20,18);
         wallet.setBackground(shape(Color.rgb(8,31,76),gold,24));
 
-        TextView walletLabel=txt("MY WALLET  •  AVAILABLE BALANCE",12,Color.LTGRAY,true);
+        TextView walletLabel=txt("MY WALLET  •  TEST BALANCE (LIVE WALLET NOT CONNECTED)",12,Color.LTGRAY,true);
         wallet.addView(walletLabel);
 
         TextView balance=txt("₦0.00",32,white,true);
