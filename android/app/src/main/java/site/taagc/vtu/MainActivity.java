@@ -57,15 +57,23 @@ public class MainActivity extends Activity {
 
     private void shell(String title) {
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(navy);
-        TextView brand = txt("🦅  TAAGC  VTU",25,gold,true); brand.setPadding(18,13,18,2); root.addView(brand);
-        TextView tagline = txt("FAST, SECURE & RELIABLE",10,Color.LTGRAY,true); tagline.setPadding(22,0,18,9); root.addView(tagline);
-        TextView heading = txt(title,20,white,true); heading.setPadding(18,7,18,9); root.addView(heading);
+        LinearLayout topBar = new LinearLayout(this); topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL); topBar.setPadding(18,8,14,0);
+        TextView brand = txt("🦅  TAAGC  VTU",23,gold,true);
+        topBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        Button bell = new Button(this); bell.setText("🔔"); bell.setTextSize(21);
+        bell.setAllCaps(false); bell.setTextColor(gold); bell.setMinWidth(52);
+        bell.setBackground(shape(panel,gold,18)); bell.setOnClickListener(v->showNotifications());
+        topBar.addView(bell,new LinearLayout.LayoutParams(-2,48));
+        root.addView(topBar);
+        TextView tagline = txt("FAST, SECURE & RELIABLE",10,Color.LTGRAY,true); tagline.setPadding(22,0,18,8); root.addView(tagline);
+        TextView heading = txt(title,20,white,true); heading.setPadding(18,5,18,9); root.addView(heading);
         ScrollView scroll = new ScrollView(this); content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL); content.setPadding(16,8,16,18); scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav = new LinearLayout(this); nav.setGravity(Gravity.CENTER); nav.setBackgroundColor(Color.rgb(5,23,55));
-        String[] tabs={"⌂\nHome","◷\nActivity","♢\nNotifications","☏\nSupport","●\nProfile"};
-        String[] pages={"Home","Activity","Notifications","Support","Profile"};
+        String[] tabs={"⌂\nHome","◷\nActivity","☏\nSupport","●\nProfile"};
+        String[] pages={"Home","Activity","Support","Profile"};
         for(int i=0;i<tabs.length;i++){ final String page=pages[i]; Button b=new Button(this);
             b.setText(tabs[i]); b.setTextSize(9); b.setAllCaps(false); b.setTextColor(page.equals(title)?gold:white);
             b.setBackgroundColor(Color.TRANSPARENT); b.setPadding(0,4,0,4);
@@ -100,16 +108,11 @@ public class MainActivity extends Activity {
         LinearLayout wallet=card("WALLET BALANCE","₦0.00  •  "+account,Color.rgb(8,28,69));
         Button fund=new Button(this); fund.setText("+  Fund Wallet"); fund.setAllCaps(false); fund.setTextColor(navy); fund.setBackground(shape(gold,0,16));
         wallet.addView(fund); fund.setOnClickListener(v->showService("Wallet Funding","Wallet funding is not active until payment integration is approved."));
-        TextView quick=txt("QUICK ACCESS",14,white,true); quick.setPadding(3,9,0,7); content.addView(quick);
-        serviceRow("▤","Transactions","View your transaction history","☏","Customer Support","Contact TAAGC customer support");
-        serviceRow("🎁","Special Offers","Offers will appear when available","↗","Refer & Earn","Referral programme details");
         TextView label=txt("OUR SERVICES",17,gold,true); label.setPadding(3,10,0,8); content.addView(label);
         serviceRow("☎","Airtime Top-up","Select network and enter phone number","🌐","Data Bundles","Choose a network and data plan");
         serviceRow("ϟ","Electricity","Select provider and meter details","▣","Cable TV","Choose provider and smartcard number");
         serviceRow("▣","Wallet Funding","Secure wallet funding options","₦","Money Transfer","Transfer availability requires activation");
-        card("TRUSTED PLATFORM","Your security is our priority. Customer support is available through TAAGC channels.",Color.rgb(10,42,96));
-        card("ACCOUNT SECURITY",user==null?"Create an account or sign in from Profile.":(user.isEmailVerified()?"Your email address is verified.":"Verify your email before submitting service requests."),panel);
-    }
+}
 
     private EditText input(String hint,int type) {
         EditText e=new EditText(this); e.setSingleLine(true); e.setHint(hint); e.setInputType(type);
