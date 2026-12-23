@@ -1,10 +1,12 @@
 const { initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 
 initializeApp();
 
 const db = getFirestore();
+const authAdmin = getAuth();
 const REGION = "europe-west1";
 const ALLOWED_SERVICES = new Set([
   "Airtime",
@@ -105,15 +107,93 @@ exports.createTestServiceRequest = onCall(
 
 const ADMIN_REQUEST_STATUSES = new Set(["pending", "processing", "completed", "failed", "cancelled"]);
 
-function requireAdmin(request) {
-  if (!request.auth) {
-    throw new HttpsError("unauthenticated", "Sign in to continue.");
-  }
-  const claims = request.auth.token || {};
-  if (claims.admin !== true && claims.super_admin !== true) {
-    throw new HttpsError("permission-denied", "Administrator access is required.");
-  }
+const STAFF_ROLES = new Set(["support", "operations", "admin"]);
+
+function staffRoleFromClaims(claims = {}) {
+  if (claims.super_admin === true) return "super_admin";
+  if (claims.admin === true || claims.staffRole === "admin") return "admin";
+  if (claims.staffRole === "operations") return "operations";
+  if (claims.staffRole === "support") return "support";
+  return null;
 }
+
+function requirePermission(request, permission) {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to continue.");
+  const role = staffRoleFromClaims(request.auth.token || {});
+  const permissions = {
+    support: ["requests:read"],
+    operations: ["requests:read", "requests:update"],
+    admin: ["requests:read", "requests:update", "staff:read"],
+    super_admin: ["requests:read", "requests:update", "staff:read", "staff:manage"],
+  };
+  if (!role || !permissions[role].includes(permission)) {
+    throw new HttpsError("permission-denied", "Your staff role does not permit this action.");
+  }
+  return role;
+}
+
+function validateStaffAccess(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new HttpsError("invalid-argument", "A valid staff access request is required.");
+  }
+  const uid = typeof data.uid === "string" ? data.uid.trim() : "";
+  const role = data.role === null || data.role === "" ? null : data.role;
+  if (!uid || uid.length > 128) throw new HttpsError("invalid-argument", "Enter a valid Firebase user ID.");
+  if (role !== null && !STAFF_ROLES.has(role)) {
+    throw new HttpsError("invalid-argument", "Choose Support, Operations, Admin, or Remove access.");
+  }
+  return { uid, role };
+}
+
+exports.setStaffAccess = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requirePermission(request, "staff:manage");
+    const { uid, role } = validateStaffAccess(request.data);
+    if (uid === request.auth.uid) throw new HttpsError("failed-precondition", "You cannot change your own staff access.");
+    let user;
+    try { user = await authAdmin.getUser(uid); }
+    catch { throw new HttpsError("not-found", "No Firebase Auth user exists with that UID."); }
+    const claims = { ...(user.customClaims || {}) };
+    delete claims.admin;
+    delete claims.super_admin;
+    delete claims.staffRole;
+    if (role) claims.staffRole = role;
+    await authAdmin.setCustomUserClaims(uid, claims);
+    const staffRef = db.collection("staff").doc(uid);
+    if (role) {
+      await staffRef.set({
+        uid, email: user.email || null, displayName: user.displayName || null,
+        role, active: true, updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: request.auth.uid,
+      }, { merge: true });
+    } else {
+      await staffRef.set({
+        uid, email: user.email || null, displayName: user.displayName || null,
+        role: null, active: false, updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: request.auth.uid,
+      }, { merge: true });
+    }
+    await db.collection("staffAudit").add({
+      action: role ? "staff_role_assigned" : "staff_access_removed",
+      targetUid: uid, role, actorUid: request.auth.uid,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return { uid, role, message: role ? "Staff role updated. Ask the user to sign in again." : "Staff access removed. Ask the user to sign in again." };
+  },
+);
+
+exports.listStaffAccess = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requirePermission(request, "staff:read");
+    const snapshot = await db.collection("staff").orderBy("updatedAt", "desc").limit(100).get();
+    return { staff: snapshot.docs.map((doc) => {
+      const item = doc.data();
+      return { uid: doc.id, email: item.email || null, displayName: item.displayName || null, role: item.role || null, active: item.active === true };
+    }) };
+  },
+);
 
 function validateAdminStatusUpdate(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -138,7 +218,7 @@ function validateAdminStatusUpdate(data) {
 exports.listAdminServiceRequests = onCall(
   { region: REGION, enforceAppCheck: false },
   async (request) => {
-    requireAdmin(request);
+    requirePermission(request, "requests:read");
     const requestedLimit = Number(request.data?.limit || 40);
     const pageSize = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 40;
     const statusFilter = typeof request.data?.status === "string" ? request.data.status.trim() : "";
@@ -180,7 +260,7 @@ exports.listAdminServiceRequests = onCall(
 exports.updateAdminServiceRequestStatus = onCall(
   { region: REGION, enforceAppCheck: false },
   async (request) => {
-    requireAdmin(request);
+    requirePermission(request, "requests:update");
     const update = validateAdminStatusUpdate(request.data);
     const ref = db.collection("customers").doc(update.uid)
       .collection("serviceRequests").doc(update.requestId);
@@ -208,4 +288,4 @@ exports.updateAdminServiceRequestStatus = onCall(
   },
 );
 
-exports._test = { validateServiceRequest, validateAdminStatusUpdate };
+exports._test = { validateServiceRequest, validateAdminStatusUpdate, validateStaffAccess, staffRoleFromClaims };
