@@ -335,12 +335,42 @@ public class MainActivity extends Activity {
                 .collection("supportRequests").add(data).addOnCompleteListener(task->{
                     send.setEnabled(true);send.setText("Submit support request");
                     if(!task.isSuccessful()){toast("Unable to send support request: "+errorMessage(task.getException()));return;}
-                    shell("Support request sent");
-                    card("REQUEST RECEIVED","Your support request has been saved. Reference: "+task.getResult().getId()+"\\nOur team can review it through the management system.",panel);
-                    Button again=action("Send another request");again.setOnClickListener(view->showSupport());
+                    String reference=task.getResult().getId();
+                    showSupport();
+                    toast("Support request saved. Reference: "+reference);
                 });
         });
         card("DIRECT CONTACT","Email: admin@taagc.site",panel);
+        loadSupportRequests(user);
+    }
+
+    private void loadSupportRequests(FirebaseUser user) {
+        card("MY SUPPORT REQUESTS","Your recent messages and their current status.",panel);
+        TextView loading=txt("Loading support requests…",14,white,false); content.addView(loading);
+        FirebaseFirestore.getInstance().collection("customers").document(user.getUid())
+            .collection("supportRequests").orderBy("createdAt",Query.Direction.DESCENDING).limit(20).get()
+            .addOnCompleteListener(task->{
+                content.removeView(loading);
+                if(!task.isSuccessful()){
+                    card("HISTORY UNAVAILABLE",errorMessage(task.getException()),panel);return;
+                }
+                if(task.getResult()==null||task.getResult().isEmpty()){
+                    card("NO SUPPORT REQUESTS","You have not submitted any support messages yet.",panel);return;
+                }
+                SimpleDateFormat format=new SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault());
+                for(QueryDocumentSnapshot doc:task.getResult()){
+                    String category=doc.getString("category");
+                    String subject=doc.getString("subject");
+                    String status=doc.getString("status");
+                    Timestamp created=doc.getTimestamp("createdAt");
+                    String details=(subject==null?"Support request":subject)
+                        +"\\nCategory: "+(category==null?"—":category)
+                        +"\\nStatus: "+(status==null?"open":status)
+                        +"\\nReference: "+doc.getId()
+                        +(created==null?"":"\\nSubmitted: "+format.format(created.toDate()));
+                    card("SUPPORT REQUEST",details,panel);
+                }
+            });
     }
 
     private void showInfo(String page) {
