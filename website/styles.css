@@ -122,3 +122,17 @@
   .admin-update-row{grid-template-columns:1fr}
   .admin-update-row .btn{margin:0;width:100%}
 }
+
+
+/* Role-based staff directory */
+.staff-panel{max-width:100%;margin-top:18px}
+.staff-panel .section-head{align-items:flex-start;gap:12px;flex-wrap:wrap}
+.staff-panel .section-head h3{font-size:20px;margin:0 0 4px}
+.staff-form{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr) auto;align-items:end;gap:12px;padding:16px;margin:12px 0 18px;border:1px solid var(--line);border-radius:12px;background:#07152a}
+.staff-form label{margin:0;min-width:0}
+.staff-form .btn{white-space:nowrap}
+.staff-list{display:grid;gap:8px}
+.staff-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid var(--line);border-radius:10px;background:#09182d;min-width:0}
+.staff-item>div:first-child{min-width:0;overflow-wrap:anywhere}
+.staff-item>div:last-child{display:grid;justify-items:end;gap:5px;white-space:nowrap}
+@media(max-width:700px){.staff-form{grid-template-columns:1fr}.staff-form .btn{width:100%}.staff-item{align-items:flex-start}.staff-item>div:last-child{white-space:normal}}
