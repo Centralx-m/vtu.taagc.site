@@ -1,31 +1,37 @@
 # TAAGC DIGITAL SERVICES
 
-TAAGC-owned digital services platform, beginning with a Nigeria-first VTU application.
+TAAGC-owned VTU customer platform for Nigeria, operated by TRIPLE A-AHAL GLOBAL CONCEPT (TAAGC).
 
-## Initial development stage
+## Primary application
 
-The first deliverable is an Android test APK. This starter stage is for interface and build-pipeline validation only.
+The responsive website is the primary customer application. Source files are in `website/`.
 
-## Planned capabilities
+- Customer registration and sign-in
+- Customer profile
+- Airtime and mobile-data test requests
+- Electricity and TV test request forms
+- Request history and notifications
+- Customer support messages
 
-- Customer account experience
-- Airtime and data service catalogue
-- Electricity and television bill-payment catalogue
-- Transaction activity and account profile screens
-- Future server-side integration with multiple VTU providers and licensed payment providers
-
-## Important launch safeguards
-
-This initial test build does not process real payments, hold customer funds, maintain live wallet balances, or connect to live VTU providers. Provider credentials and payment secrets must remain server-side. Production release requires verified provider contracts, licensed payment processing, secure authentication and authorization, idempotent transaction handling, reconciliation, audit logging, fraud controls, and operational monitoring.
-
-## Ownership
-
-TRIPLE A-AHAL GLOBAL CONCEPT (TAAGC) — TAAGC DIGITAL SERVICES.
-
-Website: https://taagc.site
-Email: admin@taagc.site
+Website: https://vtu.taagc.site  
+Company: https://taagc.site  
+Support: admin@taagc.site  
 Location: Bauchi, Nigeria
 
-## Planned build
+## Backend
 
-Flutter is the planned shared Android/iOS application framework. The Android APK will be built through GitHub Actions once the application source and workflow are added.
+Firebase project: `devadvance`
+
+- Firebase Authentication (Email/Password)
+- Firestore customer profiles, support requests, history and notifications
+- Firebase callable function `createTestServiceRequest` in `europe-west1`
+- Firestore security rules in `firestore.rules`
+- Cloud Functions source in `functions/`
+
+## Launch safety
+
+Service requests currently run in test mode only. No customer payment is taken and no VTU provider is contacted. Do not add provider API keys, wallet credentials, admin passwords, or service-account keys to client-side files or Git. Live transactions require approved provider/payment integrations, server-side secrets, idempotency, ledger controls, reconciliation, audit logs and operational monitoring.
+
+## Deployment
+
+Vercel serves the website from the `website/` root directory and deploys from `main`. Firebase Functions and Firestore rules are maintained separately at repository root.
