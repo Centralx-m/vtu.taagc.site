@@ -229,7 +229,7 @@ public class MainActivity extends Activity {
         visibility.setBackgroundColor(Color.TRANSPARENT);
         walletTop.addView(visibility, new LinearLayout.LayoutParams(48, 44));
 
-        TextView walletLabel = txt("TOTAL BALANCE  •  TEST WALLET", 12, Color.LTGRAY, true);
+        TextView walletLabel = txt("TOTAL AVAILABLE BALANCE", 12, Color.LTGRAY, true);
         walletLabel.setGravity(Gravity.CENTER);
         walletTop.addView(walletLabel, new LinearLayout.LayoutParams(0, -2, 1));
 
