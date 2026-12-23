@@ -21,6 +21,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.functions.FirebaseFunctions;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
 import com.google.firebase.Timestamp;
@@ -68,7 +69,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<tabs.length;i++){ final String page=pages[i]; Button b=new Button(this);
             b.setText(tabs[i]); b.setTextSize(9); b.setAllCaps(false); b.setTextColor(page.equals(title)?gold:white);
             b.setBackgroundColor(Color.TRANSPARENT); b.setPadding(0,4,0,4);
-            b.setOnClickListener(v->{ if(page.equals("Home"))showHome();else if(page.equals("Profile"))showProfile();else if(page.equals("Activity"))showActivity();else if(page.equals("Notifications"))showNotifications();else showInfo(page);});
+            b.setOnClickListener(v->{ if(page.equals("Home"))showHome();else if(page.equals("Profile"))showProfile();else if(page.equals("Activity"))showActivity();else if(page.equals("Notifications"))showNotifications();else if(page.equals("Support"))showSupport();else showInfo(page);});
             nav.addView(b,new LinearLayout.LayoutParams(0,-2,1)); }
         root.addView(nav); setContentView(root);
     }
@@ -302,7 +303,48 @@ public class MainActivity extends Activity {
             });
     }
 
+
+    private void showSupport() {
+        FirebaseUser user=auth.getCurrentUser();
+        if(user==null||!user.isEmailVerified()){showProfile();toast(user==null?"Sign in to contact support.":"Verify your email before submitting a support request.");return;}
+        shell("Support");
+        card("TAAGC CUSTOMER SUPPORT","Send a message to our support team. Your request will be saved securely under your customer account.",panel);
+        Spinner category=choice("Request category",new String[]{"info","partnership","support","report"});
+        EditText subject=input("Subject (5–100 characters)",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        EditText message=new EditText(this); message.setHint("Describe how we can help (20–2000 characters)");
+        message.setTextColor(white); message.setHintTextColor(Color.LTGRAY); message.setGravity(Gravity.TOP|Gravity.START);
+        message.setMinLines(5); message.setMaxLines(8); message.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        message.setPadding(14,12,14,12); message.setBackground(shape(panel,Color.rgb(80,130,190),14));
+        LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2); mp.setMargins(0,8,0,8); content.addView(message,mp);
+        Button send=action("Submit support request");
+        send.setOnClickListener(v->{
+            String title=subject.getText().toString().trim();
+            String body=message.getText().toString().trim();
+            if(title.length()<5||title.length()>100){toast("Subject must be 5–100 characters.");return;}
+            if(body.length()<20||body.length()>2000){toast("Message must be 20–2,000 characters.");return;}
+            Map<String,Object> data=new HashMap<>();
+            data.put("uid",user.getUid());
+            data.put("email",user.getEmail());
+            data.put("category",category.getSelectedItem().toString());
+            data.put("subject",title);
+            data.put("message",body);
+            data.put("status","open");
+            data.put("createdAt",FieldValue.serverTimestamp());
+            send.setEnabled(false);send.setText("Sending…");
+            FirebaseFirestore.getInstance().collection("customers").document(user.getUid())
+                .collection("supportRequests").add(data).addOnCompleteListener(task->{
+                    send.setEnabled(true);send.setText("Submit support request");
+                    if(!task.isSuccessful()){toast("Unable to send support request: "+errorMessage(task.getException()));return;}
+                    shell("Support request sent");
+                    card("REQUEST RECEIVED","Your support request has been saved. Reference: "+task.getResult().getId()+"\\nOur team can review it through the management system.",panel);
+                    Button again=action("Send another request");again.setOnClickListener(view->showSupport());
+                });
+        });
+        card("DIRECT CONTACT","Email: admin@taagc.site",panel);
+    }
+
     private void showInfo(String page) {
+
 
 
         shell(page); String detail;
