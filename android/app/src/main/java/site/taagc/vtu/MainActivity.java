@@ -756,24 +756,98 @@ public class MainActivity extends Activity {
         FirebaseUser user=auth.getCurrentUser();
         if(user==null||!user.isEmailVerified()){showProfile();toast(user==null?"Sign in to view your activity.":"Verify your email to view your activity.");return;}
         shell("Transactions");
-        card("TRANSACTION HISTORY","Track your VTU requests, amounts and processing status.",panel);
-        TextView loading=txt("Loading your transactions…",14,white,false);
-        loading.setPadding(4,12,4,12);
-        content.addView(loading);
+        card("TRANSACTION HISTORY","Wallet funding and VTU service requests are shown separately with their own references and statuses.",panel);
+
+        TextView walletLoading=txt("Loading wallet transactions…",14,white,false);
+        walletLoading.setPadding(4,10,4,8);
+        content.addView(walletLoading);
+        FirebaseFunctions.getInstance("europe-west1").getHttpsCallable("getWalletSummary")
+            .call().addOnCompleteListener(walletTask->{
+                content.removeView(walletLoading);
+                if(!walletTask.isSuccessful()||walletTask.getResult()==null
+                        ||!(walletTask.getResult().getData() instanceof Map)){
+                    card("WALLET HISTORY UNAVAILABLE","Unable to load wallet ledger entries. Please retry.",panel);
+                    Button retry=action("RETRY WALLET HISTORY"); retry.setOnClickListener(v->showActivity());
+                    return;
+                }
+                Map<?,?> response=(Map<?,?>)walletTask.getResult().getData();
+                Object rawEntries=response.get("entries");
+                if(!(rawEntries instanceof java.util.List)||((java.util.List<?>)rawEntries).isEmpty()){
+                    card("NO WALLET TRANSACTIONS","Successful wallet funding and other wallet ledger entries will appear here.",panel);
+                    return;
+                }
+                java.util.List<?> entries=(java.util.List<?>)rawEntries;
+                TextView heading=txt("WALLET LEDGER • "+entries.size()+" RECENT ENTRIES",12,gold,true);
+                heading.setPadding(3,8,3,10);
+                content.addView(heading);
+                for(Object raw:entries){
+                    if(!(raw instanceof Map))continue;
+                    Map<?,?> entry=(Map<?,?>)raw;
+                    String type=String.valueOf(entry.get("type") == null ? "Wallet transaction" : entry.get("type"));
+                    String status=String.valueOf(entry.get("status") == null ? "unknown" : entry.get("status"));
+                    String currency=String.valueOf(entry.get("currency") == null ? "NGN" : entry.get("currency"));
+                    Object amountRaw=entry.get("amountMinor");
+                    long minor=amountRaw instanceof Number?((Number)amountRaw).longValue():0L;
+                    String symbol="USD".equals(currency)?"$":"₦";
+                    String amountText=symbol+String.format(Locale.US,"%,.2f",minor/100.0);
+                    String reference=String.valueOf(entry.get("reference") == null ? entry.get("id") : entry.get("reference"));
+                    String date=entry.get("createdAt")==null?"":String.valueOf(entry.get("createdAt"));
+                    String dateText=date;
+                    try {
+                        java.text.DateFormat parser=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",Locale.US);
+                        java.util.Date parsed=parser.parse(date);
+                        if(parsed!=null)dateText=new SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(parsed);
+                    } catch(Exception ignored) { }
+                    String label=type.replace('_',' ').toUpperCase(Locale.US);
+                    int stateColor=status.equalsIgnoreCase("completed")||status.equalsIgnoreCase("success")
+                        ?Color.rgb(65,190,125):status.equalsIgnoreCase("failed")?Color.rgb(245,105,105):gold;
+                    LinearLayout item=new LinearLayout(this);
+                    item.setOrientation(LinearLayout.VERTICAL);
+                    item.setPadding(16,14,16,14);
+                    item.setBackground(shape(Color.rgb(8,31,76),Color.rgb(47,83,137),20));
+                    LinearLayout top=new LinearLayout(this);
+                    top.setOrientation(LinearLayout.HORIZONTAL);
+                    top.setGravity(Gravity.CENTER_VERTICAL);
+                    top.addView(txt(label,13,white,true),new LinearLayout.LayoutParams(0,-2,1));
+                    TextView state=txt("● "+status.replace('_',' ').toUpperCase(Locale.US),10,stateColor,true);
+                    top.addView(state);
+                    item.addView(top);
+                    TextView value=txt(amountText,23,gold,true);
+                    value.setPadding(0,10,0,6);
+                    item.addView(value);
+                    item.addView(txt("Provider: PAYSTACK / WALLET",11,Color.LTGRAY,false));
+                    TextView ref=txt("Reference: "+reference,10,Color.LTGRAY,false);
+                    ref.setPadding(0,5,0,0);
+                    item.addView(ref);
+                    if(!dateText.isEmpty()){
+                        TextView when=txt(dateText,10,Color.LTGRAY,false);
+                        when.setPadding(0,5,0,0);
+                        item.addView(when);
+                    }
+                    LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+                    params.setMargins(0,0,0,10);
+                    content.addView(item,params);
+                }
+            });
+
+        TextView serviceLoading=txt("Loading VTU service requests…",14,white,false);
+        serviceLoading.setPadding(4,14,4,8);
+        content.addView(serviceLoading);
         FirebaseFirestore.getInstance().collection("customers").document(user.getUid())
             .collection("serviceRequests").orderBy("createdAt",Query.Direction.DESCENDING).limit(40).get()
             .addOnCompleteListener(task->{
-                content.removeView(loading);
+                content.removeView(serviceLoading);
                 if(!task.isSuccessful()){
-                    card("UNABLE TO LOAD HISTORY",errorMessage(task.getException())+"\nPlease check your connection and try again.",panel);
-                    Button retry=action("Retry"); retry.setOnClickListener(v->showActivity()); return;
+                    card("SERVICE HISTORY UNAVAILABLE",errorMessage(task.getException())+"\\nPlease check your connection and retry.",panel);
+                    Button retry=action("RETRY SERVICE HISTORY"); retry.setOnClickListener(v->showActivity()); return;
                 }
                 if(task.getResult()==null||task.getResult().isEmpty()){
-                    card("NO REQUESTS YET","Your submitted service requests will appear here.",panel); return;
+                    card("NO VTU REQUESTS","Your airtime, data, electricity and TV requests will appear here.",panel);
+                    return;
                 }
                 SimpleDateFormat format=new SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault());
-                TextView count=txt(task.getResult().size()+" RECENT TRANSACTIONS",12,Color.LTGRAY,true);
-                count.setPadding(3,8,3,10);
+                TextView count=txt(task.getResult().size()+" RECENT VTU REQUESTS",12,gold,true);
+                count.setPadding(3,10,3,10);
                 content.addView(count);
                 for(QueryDocumentSnapshot doc:task.getResult()){
                     String service=doc.getString("service");
@@ -781,32 +855,24 @@ public class MainActivity extends Activity {
                     String recipient=doc.getString("recipient");
                     Long amount=doc.getLong("amount");
                     Timestamp created=doc.getTimestamp("createdAt");
-                    String safeService=service==null?"VTU SERVICE":service.toUpperCase();
-                    String safeStatus=status==null?"STATUS UNKNOWN":status.replace('_',' ').toUpperCase();
+                    String safeService=service==null?"VTU SERVICE":service.toUpperCase(Locale.US);
+                    String safeStatus=status==null?"STATUS UNKNOWN":status.replace('_',' ').toUpperCase(Locale.US);
                     int statusColor=safeStatus.contains("COMPLETE")||safeStatus.contains("SUCCESS")?Color.rgb(65,190,125):
                         safeStatus.contains("FAIL")||safeStatus.contains("REJECT")?Color.rgb(245,105,105):gold;
-
                     LinearLayout transaction=new LinearLayout(this);
                     transaction.setOrientation(LinearLayout.VERTICAL);
                     transaction.setPadding(16,14,16,14);
                     transaction.setBackground(shape(Color.rgb(8,31,76),Color.rgb(47,83,137),20));
-
                     LinearLayout top=new LinearLayout(this);
                     top.setOrientation(LinearLayout.HORIZONTAL);
                     top.setGravity(Gravity.CENTER_VERTICAL);
-                    TextView name=txt(safeService,14,white,true);
-                    top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-                    TextView state=txt("● "+safeStatus,10,statusColor,true);
-                    state.setGravity(Gravity.CENTER);
-                    top.addView(state,new LinearLayout.LayoutParams(-2,-2));
+                    top.addView(txt(safeService,14,white,true),new LinearLayout.LayoutParams(0,-2,1));
+                    top.addView(txt("● "+safeStatus,10,statusColor,true));
                     transaction.addView(top);
-
                     TextView value=txt("₦"+(amount==null?"—":String.format(Locale.US,"%,d",amount)),24,gold,true);
                     value.setPadding(0,12,0,8);
                     transaction.addView(value);
-
-                    TextView recipientLine=txt("Recipient: "+(recipient==null?"—":recipient),12,Color.LTGRAY,false);
-                    transaction.addView(recipientLine);
+                    transaction.addView(txt("Recipient: "+(recipient==null?"—":recipient),12,Color.LTGRAY,false));
                     TextView reference=txt("Reference: "+doc.getId(),10,Color.LTGRAY,false);
                     reference.setPadding(0,5,0,0);
                     transaction.addView(reference);
