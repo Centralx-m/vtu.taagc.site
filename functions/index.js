@@ -49,6 +49,9 @@ exports.createTestServiceRequest = onCall(
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Sign in before submitting a request.");
     }
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("permission-denied", "Verify your email address before submitting a service request.");
+    }
 
     const validated = validateServiceRequest(request.data);
     const uid = request.auth.uid;
