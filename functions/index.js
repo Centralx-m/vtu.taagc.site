@@ -105,6 +105,45 @@ exports.createTestServiceRequest = onCall(
 );
 
 
+// Wallet balances are server-managed integer minor units: NGN uses kobo; USD uses cents.
+// Clients can only retrieve this summary. Credits/debits must be written by trusted payment/provider handlers.
+exports.getWalletSummary = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to view your wallet.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("permission-denied", "Verify your email before accessing wallet services.");
+    }
+    const uid = request.auth.uid;
+    const accountRef = db.collection("walletAccounts").doc(uid);
+    const [accountSnap, entriesSnap] = await Promise.all([
+      accountRef.get(),
+      accountRef.collection("entries").orderBy("createdAt", "desc").limit(20).get(),
+    ]);
+    const stored = accountSnap.exists ? (accountSnap.data().balances || {}) : {};
+    const balances = {};
+    for (const currency of ["NGN", "USD"]) {
+      const item = stored[currency] || {};
+      const availableMinor = Number.isSafeInteger(item.availableMinor) && item.availableMinor >= 0 ? item.availableMinor : 0;
+      const reservedMinor = Number.isSafeInteger(item.reservedMinor) && item.reservedMinor >= 0 ? item.reservedMinor : 0;
+      balances[currency] = { availableMinor, reservedMinor };
+    }
+    const entries = entriesSnap.docs.map((doc) => {
+      const item = doc.data();
+      return {
+        id: doc.id,
+        type: item.type || "unknown",
+        status: item.status || "unknown",
+        currency: item.currency || "NGN",
+        amountMinor: Number.isSafeInteger(item.amountMinor) ? item.amountMinor : 0,
+        reference: item.reference || doc.id,
+        createdAt: item.createdAt?.toDate ? item.createdAt.toDate().toISOString() : null,
+      };
+    });
+    return { balances, entries, walletStatus: accountSnap.exists ? (accountSnap.data().status || "active") : "not_funded" };
+  },
+);
+
 const ADMIN_REQUEST_STATUSES = new Set(["pending", "processing", "completed", "failed", "cancelled"]);
 
 const STAFF_ROLES = new Set(["support", "operations", "admin"]);
