@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<tabs.length;i++){ final String page=pages[i]; Button b=new Button(this);
             b.setText(tabs[i]); b.setTextSize(9); b.setAllCaps(false); b.setTextColor(page.equals(title)?gold:white);
             b.setBackgroundColor(Color.TRANSPARENT); b.setPadding(0,4,0,4);
-            b.setOnClickListener(v->{ if(page.equals("Home"))showHome();else if(page.equals("Profile"))showProfile();else if(page.equals("Activity"))showActivity();else showInfo(page);});
+            b.setOnClickListener(v->{ if(page.equals("Home"))showHome();else if(page.equals("Profile"))showProfile();else if(page.equals("Activity"))showActivity();else if(page.equals("Notifications"))showNotifications();else showInfo(page);});
             nav.addView(b,new LinearLayout.LayoutParams(0,-2,1)); }
         root.addView(nav); setContentView(root);
     }
@@ -258,7 +258,52 @@ public class MainActivity extends Activity {
             });
     }
 
+
+    private void showNotifications() {
+        FirebaseUser user=auth.getCurrentUser();
+        if(user==null||!user.isEmailVerified()){showProfile();toast(user==null?"Sign in to view notifications.":"Verify your email to view notifications.");return;}
+        shell("Notifications");
+        card("SERVICE UPDATES","Status updates recorded against your service requests appear here.",panel);
+        TextView loading=txt("Loading updates…",14,white,false); content.addView(loading);
+        FirebaseFirestore.getInstance().collection("customers").document(user.getUid())
+            .collection("serviceRequests").orderBy("createdAt",Query.Direction.DESCENDING).limit(40).get()
+            .addOnCompleteListener(task->{
+                content.removeView(loading);
+                if(!task.isSuccessful()){
+                    card("UNABLE TO LOAD UPDATES",errorMessage(task.getException())+"\\nPlease check your connection and try again.",panel);
+                    Button retry=action("Retry"); retry.setOnClickListener(v->showNotifications()); return;
+                }
+                if(task.getResult()==null||task.getResult().isEmpty()){
+                    card("NO UPDATES YET","When a service request is submitted or its status changes, the update will appear here.",panel); return;
+                }
+                SimpleDateFormat format=new SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault());
+                int count=0;
+                for(QueryDocumentSnapshot doc:task.getResult()){
+                    Object raw=doc.get("statusHistory");
+                    if(!(raw instanceof java.util.List)) continue;
+                    java.util.List<?> history=(java.util.List<?>)raw;
+                    for(int i=history.size()-1;i>=0;i--){
+                        Object entryRaw=history.get(i);
+                        if(!(entryRaw instanceof Map)) continue;
+                        Map<?,?> entry=(Map<?,?>)entryRaw;
+                        String status=String.valueOf(entry.get("status"));
+                        String note=entry.get("note")==null?"":String.valueOf(entry.get("note"));
+                        Object time=entry.get("at");
+                        String date="";
+                        if(time instanceof Timestamp) date="\\n"+format.format(((Timestamp)time).toDate());
+                        String service=doc.getString("service");
+                        String message=(service==null?"Service request":service)+"\\nStatus: "+status
+                            +(note.isEmpty()?"":"\\n"+note)+"\\nReference: "+doc.getId()+date;
+                        card("REQUEST UPDATE",message,panel);
+                        count++;
+                    }
+                }
+                if(count==0) card("NO UPDATES YET","There are no recorded status updates yet.",panel);
+            });
+    }
+
     private void showInfo(String page) {
+
 
         shell(page); String detail;
         if(page.equals("Activity"))detail="Your service request history is available from the Activity tab.";
