@@ -31,3 +31,36 @@
 @media(max-width:380px){
   #app-view .nav-btn{font-size:9px;padding-left:0;padding-right:0}
 }
+
+
+/* Approved TAAGC VTU dashboard visual system */
+.brand-mark{color:var(--gold);width:46px;height:46px;border:1px solid #9b814b;background:linear-gradient(145deg,#172d49,#08152a);box-shadow:inset 0 0 14px #d8b66b18}
+.brand-mark svg{width:39px;height:39px}
+.brand{letter-spacing:.1em}
+.wallet-card{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:164px;padding:25px 28px;margin:0 0 20px;border:1px solid #8c7547;border-radius:18px;background:radial-gradient(ellipse at 85% 20%,#4a3d25 0,transparent 42%),linear-gradient(115deg,#172d4a 0%,#0b1b33 55%,#18263b 100%);box-shadow:0 16px 38px #0004}
+.wallet-card>div:first-child{display:grid;gap:5px;z-index:1}
+.wallet-label{font-size:10px;letter-spacing:.19em;font-weight:800;color:#e4c77f}
+.wallet-card strong{font-size:clamp(29px,4vw,39px);line-height:1.2;color:#fff;letter-spacing:.02em}
+.wallet-card small{color:#c1c9d5;font-size:12px}
+.wallet-actions{display:flex;gap:9px;z-index:1;flex-wrap:wrap}
+.wallet-action{border:1px solid #d8b66b;border-radius:9px;padding:11px 14px;background:linear-gradient(110deg,#d8b66b,#b8944d);color:#111a28;font-size:12px;font-weight:800}
+.wallet-action.secondary{background:#0a1a31;color:#e6c77d}
+.wallet-action:disabled{opacity:.6;cursor:not-allowed}
+.wallet-watermark{position:absolute;right:18px;bottom:-30px;font-size:100px;font-weight:900;letter-spacing:.08em;color:#ffffff08;pointer-events:none}
+.service-heading{margin-top:28px;margin-bottom:14px}
+.service-heading h2{font-size:21px;margin:0}
+.service-heading p{font-size:12px;margin:2px 0 0}
+.service-card{min-height:142px;transition:border-color .18s,transform .18s,opacity .18s}
+.service-card.unavailable{opacity:.62;cursor:not-allowed;filter:saturate(.65)}
+.service-card.unavailable:hover{border-color:var(--line);transform:none}
+.service-icon{width:43px;height:43px;display:grid;place-items:center;border:1px solid #806b42;border-radius:13px;background:#d8b66b12}
+#app-view .nav-btn span{display:block;font-size:18px;line-height:1.2;margin-bottom:3px;color:var(--gold)}
+#app-view .nav-btn.active span{color:var(--gold)}
+@media(max-width:760px){
+  #app-view .nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .wallet-card{padding:21px 18px;min-height:150px;align-items:flex-start;flex-direction:column;gap:13px}
+  .wallet-actions{width:100%}
+  .wallet-action{flex:1}
+  .service-card{min-height:132px;padding:17px}
+  .dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
