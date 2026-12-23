@@ -20,6 +20,12 @@ import android.widget.Toast;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.functions.FirebaseFunctions;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
+import com.google.firebase.Timestamp;
+import java.text.SimpleDateFormat;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -62,7 +68,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<tabs.length;i++){ final String page=pages[i]; Button b=new Button(this);
             b.setText(tabs[i]); b.setTextSize(9); b.setAllCaps(false); b.setTextColor(page.equals(title)?gold:white);
             b.setBackgroundColor(Color.TRANSPARENT); b.setPadding(0,4,0,4);
-            b.setOnClickListener(v->{ if(page.equals("Home"))showHome();else if(page.equals("Profile"))showProfile();else showInfo(page);});
+            b.setOnClickListener(v->{ if(page.equals("Home"))showHome();else if(page.equals("Profile"))showProfile();else if(page.equals("Activity"))showActivity();else showInfo(page);});
             nav.addView(b,new LinearLayout.LayoutParams(0,-2,1)); }
         root.addView(nav); setContentView(root);
     }
@@ -217,9 +223,45 @@ public class MainActivity extends Activity {
         });
     }
 
+
+    private void showActivity() {
+        FirebaseUser user=auth.getCurrentUser();
+        if(user==null||!user.isEmailVerified()){showProfile();toast(user==null?"Sign in to view your activity.":"Verify your email to view your activity.");return;}
+        shell("Activity");
+        card("YOUR SERVICE REQUESTS","Recent requests submitted from this customer account.",panel);
+        TextView loading=txt("Loading request history…",14,white,false); content.addView(loading);
+        FirebaseFirestore.getInstance().collection("customers").document(user.getUid())
+            .collection("serviceRequests").orderBy("createdAt",Query.Direction.DESCENDING).limit(40).get()
+            .addOnCompleteListener(task->{
+                content.removeView(loading);
+                if(!task.isSuccessful()){
+                    card("UNABLE TO LOAD HISTORY",errorMessage(task.getException())+"\nPlease check your connection and try again.",panel);
+                    Button retry=action("Retry"); retry.setOnClickListener(v->showActivity()); return;
+                }
+                if(task.getResult()==null||task.getResult().isEmpty()){
+                    card("NO REQUESTS YET","Your submitted service requests will appear here.",panel); return;
+                }
+                SimpleDateFormat format=new SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault());
+                for(QueryDocumentSnapshot doc:task.getResult()){
+                    String service=doc.getString("service");
+                    String status=doc.getString("status");
+                    String recipient=doc.getString("recipient");
+                    Long amount=doc.getLong("amount");
+                    Timestamp created=doc.getTimestamp("createdAt");
+                    String details=(service==null?"Service":service)+"\nRecipient: "+(recipient==null?"—":recipient)
+                        +"\nAmount: ₦"+(amount==null?"—":String.format(Locale.US,"%,d",amount))
+                        +"\nStatus: "+(status==null?"Unknown":status)
+                        +"\nReference: "+doc.getId()
+                        +(created==null?"":"\nSubmitted: "+format.format(created.toDate()));
+                    card((service==null?"SERVICE REQUEST":service.toUpperCase()),details,panel);
+                }
+            });
+    }
+
     private void showInfo(String page) {
+
         shell(page); String detail;
-        if(page.equals("Activity"))detail="Your airtime, data, bill payment and wallet transaction history will appear here after service integration.";
+        if(page.equals("Activity"))detail="Your service request history is available from the Activity tab.";
         else if(page.equals("Notifications"))detail="Service updates, payment receipts and important TAAGC announcements will appear here.";
         else detail="TAAGC Customer Support\nEmail: admin@taagc.site";
         card(page.toUpperCase(),detail,panel);
