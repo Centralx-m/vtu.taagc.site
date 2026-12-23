@@ -590,7 +590,23 @@ class AccountScreen extends StatelessWidget {
         return ListView(padding: const EdgeInsets.all(20), children: [
           const Text('Account', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
           const SizedBox(height: 20),
-          Card(child: ListTile(leading: const CircleAvatar(backgroundColor: Color(0xFFE3F5F1), child: Icon(Icons.person, color: Color(0xFF087E70))), title: Text(user.displayName?.isNotEmpty == true ? user.displayName! : 'Customer account', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(user.email ?? 'Signed in'))),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const CircleAvatar(backgroundColor: Color(0xFFE3F5F1), child: Icon(Icons.person, color: Color(0xFF087E70))),
+                  title: const Text('Full name', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                  subtitle: Text(user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Customer account', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.email_outlined, color: Color(0xFF087E70)),
+                  title: const Text('Email address', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                  subtitle: Text(user.email ?? 'Email unavailable', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 12),
           Card(child: Column(children: [
             ListTile(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(user.emailVerified ? 'Email verified' : 'Email not verified'), subtitle: user.emailVerified ? null : const Text('Check your inbox for a verification link.'), trailing: user.emailVerified ? const Icon(Icons.verified, color: Colors.green) : TextButton(onPressed: () async { try { await user.sendEmailVerification(); if (context.mounted) showNotice(context, 'Verification email sent.'); } on FirebaseAuthException catch (e) { if (context.mounted) showNotice(context, e.message ?? 'Could not send verification email.'); } }, child: const Text('Send'))),
