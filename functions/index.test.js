@@ -110,3 +110,34 @@ test("rejects electricity requests without a valid meter type", () => {
     meterType: "Unknown",
   }), { code: "invalid-argument" });
 });
+
+test("accepts an allowlisted admin status update", () => {
+  assert.deepEqual(_test.validateAdminStatusUpdate({
+    uid: "customer-123",
+    requestId: "request-456",
+    status: "processing",
+    note: "Being reviewed",
+  }), {
+    uid: "customer-123",
+    requestId: "request-456",
+    status: "processing",
+    note: "Being reviewed",
+  });
+});
+
+test("rejects unsupported admin request statuses", () => {
+  assert.throws(() => _test.validateAdminStatusUpdate({
+    uid: "customer-123",
+    requestId: "request-456",
+    status: "paid",
+  }), { code: "invalid-argument" });
+});
+
+test("rejects oversized admin status notes", () => {
+  assert.throws(() => _test.validateAdminStatusUpdate({
+    uid: "customer-123",
+    requestId: "request-456",
+    status: "completed",
+    note: "x".repeat(501),
+  }), { code: "invalid-argument" });
+});
