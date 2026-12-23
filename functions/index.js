@@ -292,8 +292,8 @@ function requirePermission(request, permission) {
   const permissions = {
     support: ["requests:read", "support:reply"],
     operations: ["requests:read", "requests:update"],
-    admin: ["requests:read", "requests:update", "staff:read", "support:reply"],
-    super_admin: ["requests:read", "requests:update", "staff:read", "staff:manage", "support:reply"],
+    admin: ["requests:read", "requests:update", "staff:read", "support:reply", "withdrawals:read", "withdrawals:review"],
+    super_admin: ["requests:read", "requests:update", "staff:read", "staff:manage", "support:reply", "withdrawals:read", "withdrawals:review"],
   };
   if (!role || !permissions[role].includes(permission)) {
     throw new HttpsError("permission-denied", "Your staff role does not permit this action.");
@@ -540,6 +540,139 @@ exports.replyAdminSupportRequest = onCall(
       createdAt: FieldValue.serverTimestamp(),
     });
     return { requestId, status: "answered", message: "Support reply sent to customer." };
+  },
+);
+
+
+const WITHDRAWAL_MIN_MINOR = 10000;
+const WITHDRAWAL_MAX_MINOR = 100000000;
+
+exports.createWalletWithdrawalRequest = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to request a withdrawal.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("permission-denied", "Verify your email before requesting a withdrawal.");
+    }
+    const amountNaira = Number(request.data?.amountNaira);
+    const bankName = typeof request.data?.bankName === "string" ? request.data.bankName.trim() : "";
+    const accountName = typeof request.data?.accountName === "string" ? request.data.accountName.trim() : "";
+    const accountNumber = typeof request.data?.accountNumber === "string" ? request.data.accountNumber.trim() : "";
+    if (!Number.isSafeInteger(amountNaira) || amountNaira * 100 < WITHDRAWAL_MIN_MINOR
+        || amountNaira * 100 > WITHDRAWAL_MAX_MINOR) {
+      throw new HttpsError("invalid-argument", "Withdrawal must be between ₦100 and ₦1,000,000.");
+    }
+    if (bankName.length < 2 || bankName.length > 80
+        || accountName.length < 2 || accountName.length > 100
+        || !/^[0-9]{10}$/.test(accountNumber)) {
+      throw new HttpsError("invalid-argument", "Enter a bank name, account name and valid 10-digit account number.");
+    }
+    const uid = request.auth.uid;
+    const amountMinor = amountNaira * 100;
+    const accountRef = db.collection("walletAccounts").doc(uid);
+    const withdrawalRef = db.collection("walletWithdrawals").doc();
+    const entryRef = accountRef.collection("entries").doc("withdrawal_" + withdrawalRef.id);
+    await db.runTransaction(async (transaction) => {
+      const accountSnap = await transaction.get(accountRef);
+      if (!accountSnap.exists) throw new HttpsError("failed-precondition", "Your wallet is not funded yet.");
+      const account = accountSnap.data();
+      const balances = account.balances || {};
+      const ngn = balances.NGN || {};
+      const availableMinor = Number.isSafeInteger(ngn.availableMinor) ? ngn.availableMinor : 0;
+      const reservedMinor = Number.isSafeInteger(ngn.reservedMinor) ? ngn.reservedMinor : 0;
+      if (availableMinor < amountMinor) throw new HttpsError("failed-precondition", "Insufficient available wallet balance.");
+      transaction.update(accountRef, {
+        "balances.NGN.availableMinor": availableMinor - amountMinor,
+        "balances.NGN.reservedMinor": reservedMinor + amountMinor,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.create(withdrawalRef, {
+        uid, amountMinor, currency: "NGN", bankName, accountName, accountNumber,
+        status: "pending_review", createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.create(entryRef, {
+        type: "withdrawal_reservation", status: "pending_review", currency: "NGN",
+        amountMinor: -amountMinor, reference: withdrawalRef.id,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { requestId: withdrawalRef.id, status: "pending_review", message: "Withdrawal request submitted for review. No bank transfer has been made." };
+  },
+);
+
+exports.listAdminWalletWithdrawals = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requirePermission(request, "withdrawals:read");
+    const snapshot = await db.collection("walletWithdrawals").orderBy("createdAt", "desc").limit(100).get();
+    return { requests: snapshot.docs.map((doc) => {
+      const item = doc.data();
+      return {
+        requestId: doc.id, uid: item.uid, amountMinor: item.amountMinor,
+        currency: item.currency || "NGN", bankName: item.bankName,
+        accountName: item.accountName, accountNumber: item.accountNumber,
+        status: item.status,
+        createdAt: item.createdAt?.toDate ? item.createdAt.toDate().toISOString() : null,
+      };
+    }) };
+  },
+);
+
+exports.reviewAdminWalletWithdrawal = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requirePermission(request, "withdrawals:review");
+    const requestId = typeof request.data?.requestId === "string" ? request.data.requestId.trim() : "";
+    const decision = typeof request.data?.decision === "string" ? request.data.decision.trim() : "";
+    const note = typeof request.data?.note === "string" ? request.data.note.trim() : "";
+    if (!requestId || requestId.length > 150 || !["approve", "reject"].includes(decision) || note.length > 500) {
+      throw new HttpsError("invalid-argument", "A valid withdrawal reference and approve/reject decision are required.");
+    }
+    const withdrawalRef = db.collection("walletWithdrawals").doc(requestId);
+    await db.runTransaction(async (transaction) => {
+      const withdrawalSnap = await transaction.get(withdrawalRef);
+      if (!withdrawalSnap.exists) throw new HttpsError("not-found", "Withdrawal request not found.");
+      const withdrawal = withdrawalSnap.data();
+      if (withdrawal.status !== "pending_review") {
+        throw new HttpsError("failed-precondition", "This withdrawal has already been reviewed.");
+      }
+      const accountRef = db.collection("walletAccounts").doc(withdrawal.uid);
+      const accountSnap = await transaction.get(accountRef);
+      if (!accountSnap.exists) throw new HttpsError("failed-precondition", "Wallet account not found.");
+      if (decision === "reject") {
+        const account = accountSnap.data();
+        const balances = account.balances || {};
+        const ngn = balances.NGN || {};
+        const availableMinor = Number.isSafeInteger(ngn.availableMinor) ? ngn.availableMinor : 0;
+        const reservedMinor = Number.isSafeInteger(ngn.reservedMinor) ? ngn.reservedMinor : 0;
+        if (reservedMinor < withdrawal.amountMinor) throw new HttpsError("failed-precondition", "Reserved balance is inconsistent; manual reconciliation is required.");
+        transaction.update(accountRef, {
+          "balances.NGN.availableMinor": availableMinor + withdrawal.amountMinor,
+          "balances.NGN.reservedMinor": reservedMinor - withdrawal.amountMinor,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        transaction.create(accountRef.collection("entries").doc("release_" + requestId), {
+          type: "withdrawal_released", status: "completed", currency: "NGN",
+          amountMinor: withdrawal.amountMinor, reference: requestId,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+      transaction.update(withdrawalRef, {
+        status: decision === "approve" ? "approved_pending_payout" : "rejected",
+        reviewNote: note, reviewedBy: request.auth.uid,
+        reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.create(db.collection("customers").doc(withdrawal.uid).collection("notifications").doc(), {
+        type: "wallet_withdrawal_update",
+        title: decision === "approve" ? "Withdrawal approved for payout" : "Withdrawal request rejected",
+        message: decision === "approve"
+          ? "Your withdrawal request is approved for payout processing. A bank transfer has not yet been confirmed."
+          : "Your withdrawal request was rejected and reserved funds have been returned to your available wallet balance.",
+        withdrawalRequestId: requestId, isRead: false, createdAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { requestId, status: decision === "approve" ? "approved_pending_payout" : "rejected" };
   },
 );
 
