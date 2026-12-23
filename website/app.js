@@ -60,7 +60,54 @@ async function loadHistory(){const el=$("#history-list");el.textContent="Loading
 $("#notification-list").addEventListener("click",async e=>{const button=e.target.closest("[data-notification-id]");if(!button||!currentUser)return;button.disabled=true;try{await updateDoc(doc(db,"customers",currentUser.uid,"notifications",button.dataset.notificationId),{isRead:true,readAt:serverTimestamp()});await loadNotifications()}catch(err){button.disabled=false;show($("#notification-list"),errorText(err),"error")}});
 async function loadNotifications(){const el=$("#notification-list");el.textContent="Loading…";try{const snap=await getDocs(query(collection(db,"customers",currentUser.uid,"notifications"),orderBy("createdAt","desc"),limit(50)));const unread=snap.docs.filter(d=>!d.data().isRead).length;$("#unread-count").textContent=unread?String(unread):"";el.innerHTML=snap.empty?"No notifications yet.":snap.docs.map(d=>{const x=d.data();return `<div class="list-item"><div><strong>${escapeHtml(x.title||"Notification")}</strong><div class="small">${escapeHtml(x.message||"")}</div></div><div class="notification-actions"><span class="small">${x.isRead?"Read":"New"}</span>${x.isRead?"":`<button class="btn ghost mark-read" type="button" data-notification-id="${escapeHtml(d.id)}">Mark read</button>`}</div></div>`}).join("")}catch(e){el.textContent=errorText(e)}}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-$("#service-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button");b.disabled=true;try{const service=f.service.value;const data={service,recipient:f.recipient.value.trim(),amount:Number(f.amount.value),network:["Airtime","Mobile data"].includes(service)?f.network.value:"",provider:service==="TV subscriptions"?f.provider.value:"",meterType:service==="Electricity"?f.meterType.value:""};const call=httpsCallable(functions,"createTestServiceRequest");const result=await call(data);show($("#service-message"),result.data.message+" Reference: "+result.data.requestId,"success");f.reset();toggleServiceFields()}catch(err){show($("#service-message"),errorText(err),"error")}finally{b.disabled=false}});
+let pendingServiceRequest=null;
+function reviewRow(label,value){const dt=document.createElement("dt");dt.textContent=label;const dd=document.createElement("dd");dd.textContent=String(value);const fragment=document.createDocumentFragment();fragment.append(dt,dd);$("#review-details").append(fragment)}
+function showRequestReview(data){
+  pendingServiceRequest=data;
+  const details=$("#review-details");details.replaceChildren();
+  reviewRow("Service",data.service);
+  if(data.network)reviewRow("Network",data.network);
+  if(data.provider)reviewRow("TV provider",data.provider);
+  if(data.meterType)reviewRow("Meter type",data.meterType);
+  reviewRow("Recipient / account",data.recipient);
+  reviewRow("Amount","₦"+data.amount.toLocaleString("en-NG"));
+  $("#service-form").classList.add("hidden");
+  $("#request-review").classList.remove("hidden");
+  $("#service-message").classList.add("hidden");
+  $("#confirm-request").disabled=false;
+  $("#confirm-request").textContent="Confirm test request";
+  $("#request-review").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function editServiceRequest(){
+  pendingServiceRequest=null;
+  $("#request-review").classList.add("hidden");
+  $("#service-form").classList.remove("hidden");
+}
+$("#edit-request").addEventListener("click",editServiceRequest);
+$("#confirm-request").addEventListener("click",async()=>{
+  if(!pendingServiceRequest||!currentUser||!currentUser.emailVerified)return;
+  const button=$("#confirm-request");button.disabled=true;button.textContent="Submitting…";
+  try{
+    const call=httpsCallable(functions,"createTestServiceRequest");
+    const result=await call(pendingServiceRequest);
+    $("#request-review").classList.add("hidden");
+    $("#service-form").classList.remove("hidden");
+    show($("#service-message"),result.data.message+" Reference: "+result.data.requestId,"success");
+    $("#service-form").reset();toggleServiceFields();pendingServiceRequest=null;
+    await loadHistory();
+  }catch(err){
+    show($("#service-message"),errorText(err),"error");
+    button.disabled=false;button.textContent="Try confirmation again";
+  }
+});
+$("#service-form").addEventListener("submit",e=>{
+  e.preventDefault();
+  const f=e.currentTarget;
+  if(!f.reportValidity())return;
+  const service=f.service.value;
+  const data={service,recipient:f.recipient.value.trim(),amount:Number(f.amount.value),network:["Airtime","Mobile data"].includes(service)?f.network.value:"",provider:service==="TV subscriptions"?f.provider.value:"",meterType:service==="Electricity"?f.meterType.value:""};
+  showRequestReview(data);
+});
 $("#support-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button");b.disabled=true;try{await addDoc(collection(db,"customers",currentUser.uid,"supportRequests"),{uid:currentUser.uid,email:currentUser.email,category:f.category.value,subject:f.subject.value.trim(),message:f.message.value.trim(),status:"open",createdAt:serverTimestamp()});show($("#support-message"),"Your support message has been submitted.","success");f.reset()}catch(err){show($("#support-message"),errorText(err),"error")}finally{b.disabled=false}});
 $("#profile-form").addEventListener("submit",async e=>{e.preventDefault();try{const name=e.currentTarget.fullName.value.trim();await updateDoc(doc(db,"customers",currentUser.uid),{fullName:name,updatedAt:serverTimestamp()});await updateProfile(currentUser,{displayName:name});show($("#profile-message"),"Profile updated.","success");$("#welcome-title").textContent="Welcome, "+name}catch(err){show($("#profile-message"),errorText(err),"error")}});
 onAuthStateChanged(auth,async user=>{currentUser=user;const verified=!!user?.emailVerified;$("#auth-view").classList.toggle("hidden",verified);$("#app-view").classList.toggle("hidden",!verified);$("#logout").classList.toggle("hidden",!user);$("#user-label").textContent=user?.email||"";if(user&&!verified){show($("#auth-message"),"Please verify your email address before accessing the customer portal. Check your inbox, then sign in again. You can resend the verification email below.","error");const old=$("#resend-verification");if(old)old.remove();const btn=document.createElement("button");btn.id="resend-verification";btn.className="btn primary full";btn.textContent="Resend verification email";btn.onclick=async()=>{try{await sendEmailVerification(user);show($("#auth-message"),"Verification email sent. Check your inbox and spam folder.","success")}catch(e){show($("#auth-message"),errorText(e),"error")}};$("#auth-message").after(btn);const check=document.createElement("button");check.id="check-verification";check.className="btn ghost full";check.textContent="I have verified my email — check again";check.onclick=async()=>{try{await reload(user);if(user.emailVerified){window.location.reload()}else{show($("#auth-message"),"Email verification is not detected yet. Open the verification link in your inbox, then try again.","error")}}catch(e){show($("#auth-message"),errorText(e),"error")}};btn.after(check)}else if(verified){const old=$("#resend-verification");if(old)old.remove();try{const snap=await getDoc(doc(db,"customers",user.uid));const name=snap.data()?.fullName||user.displayName||"there";$("#welcome-title").textContent="Welcome, "+name;openPage("overview")}catch(e){show($("#auth-message"),errorText(e),"error")}}});
