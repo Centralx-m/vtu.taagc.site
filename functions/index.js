@@ -1,7 +1,7 @@
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
 const crypto = require("node:crypto");
 
@@ -544,3 +544,117 @@ exports.replyAdminSupportRequest = onCall(
 );
 
 exports._test = { validateServiceRequest, validateAdminStatusUpdate, validateStaffAccess, validateSupportReply, staffRoleFromClaims };
+
+
+// Paystack webhook: authenticate the exact raw request body before processing events.
+// This complements the customer-return verification flow so delayed browser returns do not
+// leave successful payments uncredited. The Firestore ledger write is idempotent by reference.
+exports.paystackWebhook = onRequest(
+  { region: REGION, secrets: [PAYSTACK_SECRET_KEY], cors: false },
+  async (req, res) => {
+    if (req.method !== "POST") {
+      res.set("Allow", "POST").status(405).send("Method not allowed");
+      return;
+    }
+    const signature = req.get("x-paystack-signature") || "";
+    const rawBody = req.rawBody;
+    if (!Buffer.isBuffer(rawBody) || !signature) {
+      res.status(400).send("Invalid webhook request");
+      return;
+    }
+    const expected = crypto.createHmac("sha512", PAYSTACK_SECRET_KEY.value())
+      .update(rawBody)
+      .digest("hex");
+    const suppliedBuffer = Buffer.from(signature, "hex");
+    const expectedBuffer = Buffer.from(expected, "hex");
+    if (suppliedBuffer.length !== expectedBuffer.length
+        || !crypto.timingSafeEqual(suppliedBuffer, expectedBuffer)) {
+      res.status(401).send("Invalid signature");
+      return;
+    }
+
+    const event = req.body;
+    if (!event || event.event !== "charge.success" || !event.data) {
+      res.status(200).send("Event ignored");
+      return;
+    }
+
+    const charge = event.data;
+    const reference = typeof charge.reference === "string" ? charge.reference : "";
+    if (!/^TAAGC_[a-f0-9]{32}$/.test(reference)) {
+      res.status(200).send("Unknown reference");
+      return;
+    }
+
+    try {
+      const paymentRef = db.collection("walletPayments").doc(reference);
+      const paymentSnap = await paymentRef.get();
+      if (!paymentSnap.exists) {
+        res.status(200).send("Payment not found");
+        return;
+      }
+      const payment = paymentSnap.data();
+      if (payment.provider !== "paystack"
+          || charge.status !== "success"
+          || charge.reference !== reference
+          || charge.currency !== "NGN"
+          || charge.amount !== payment.amountMinor
+          || charge.metadata?.uid !== payment.uid
+          || charge.metadata?.purpose !== "wallet_funding") {
+        await paymentRef.update({
+          status: "verification_mismatch",
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        res.status(200).send("Payment details mismatch");
+        return;
+      }
+
+      const accountRef = db.collection("walletAccounts").doc(payment.uid);
+      const entryRef = accountRef.collection("entries").doc(reference);
+      await db.runTransaction(async (transaction) => {
+        const [latestPayment, existingEntry, accountSnap] = await Promise.all([
+          transaction.get(paymentRef),
+          transaction.get(entryRef),
+          transaction.get(accountRef),
+        ]);
+        if (!latestPayment.exists) return;
+        const latestStatus = latestPayment.data().status;
+        if (latestStatus === "success" || existingEntry.exists) return;
+        if (!["pending", "initializing"].includes(latestStatus)) return;
+
+        const account = accountSnap.exists ? accountSnap.data() : {};
+        const balances = account.balances || {};
+        const current = balances.NGN || {};
+        const availableMinor = Number.isSafeInteger(current.availableMinor) ? current.availableMinor : 0;
+        const reservedMinor = Number.isSafeInteger(current.reservedMinor) ? current.reservedMinor : 0;
+        const next = availableMinor + payment.amountMinor;
+        if (!Number.isSafeInteger(next)) throw new Error("Wallet balance limit reached");
+
+        transaction.set(accountRef, {
+          status: "active",
+          balances: { ...balances, NGN: { availableMinor: next, reservedMinor } },
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+        transaction.create(entryRef, {
+          type: "wallet_funding",
+          status: "completed",
+          currency: "NGN",
+          amountMinor: payment.amountMinor,
+          reference,
+          provider: "paystack",
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        transaction.update(paymentRef, {
+          status: "success",
+          verifiedAt: FieldValue.serverTimestamp(),
+          paystackTransactionId: String(charge.id || ""),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      });
+      res.status(200).send("Webhook processed");
+    } catch (error) {
+      console.error("Paystack webhook processing failed", error);
+      res.status(500).send("Webhook processing failed");
+    }
+  },
+);
