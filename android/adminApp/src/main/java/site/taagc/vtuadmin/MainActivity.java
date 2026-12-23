@@ -113,9 +113,76 @@ public class MainActivity extends Activity {
     private void showDashboard() {
         start("Support Operations");
         panel("SIGNED IN",auth.getCurrentUser().getEmail()+"\nStaff role: "+staffRole);
-        Button refresh=button("Load customer support queue");content.addView(refresh);refresh.setOnClickListener(v->loadSupportQueue());
+        Button serviceQueue=button("Manage VTU service requests");content.addView(serviceQueue);
+        serviceQueue.setOnClickListener(v->loadServiceQueue());
+        Button supportQueue=button("Customer support inbox");content.addView(supportQueue);
+        supportQueue.setOnClickListener(v->loadSupportQueue());
         Button logout=button("Sign out");content.addView(logout);logout.setOnClickListener(v->{auth.signOut();staffRole="";showSignIn();});
-        loadSupportQueue();
+        loadServiceQueue();
+    }
+
+    private void loadServiceQueue() {
+        if(auth.getCurrentUser()==null){showSignIn();return;}
+        start("VTU Service Requests");
+        panel("STAFF ROLE",staffRole+" • Test-mode requests only");
+        TextView loading=label("Loading service requests…",14,Color.WHITE,false);content.addView(loading);
+        functions.getHttpsCallable("listAdminServiceRequests").call().addOnCompleteListener(task->{
+            content.removeView(loading);
+            if(!task.isSuccessful()){panel("REQUESTS UNAVAILABLE",message(task.getException()));return;}
+            Object raw=((Map<?,?>)task.getResult().getData()).get("requests");
+            if(!(raw instanceof List)||((List<?>)raw).isEmpty()){
+                panel("NO REQUESTS","There are no VTU service requests to display.");
+            } else {
+                for(Object item:(List<?>)raw) {
+                    if(!(item instanceof Map))continue;
+                    Map<?,?> request=(Map<?,?>)item;
+                    String uid=str(request.get("uid")),id=str(request.get("requestId"));
+                    String status=str(request.get("status"));
+                    String details="Service: "+str(request.get("service"))
+                        +"\\nRecipient: "+str(request.get("recipient"))
+                        +"\\nAmount: ₦"+str(request.get("amount"))
+                        +"\\nNetwork: "+str(request.get("network"))
+                        +"\\nProvider: "+str(request.get("provider"))
+                        +"\\nMeter type: "+str(request.get("meterType"))
+                        +"\\nStatus: "+status
+                        +"\\nReference: "+id
+                        +"\\nSubmitted: "+str(request.get("createdAt"));
+                    panel("SERVICE REQUEST",details);
+                    if("operations".equals(staffRole)||"admin".equals(staffRole)||"super_admin".equals(staffRole)) {
+                        Button processing=button("Mark processing");content.addView(processing);
+                        processing.setOnClickListener(v->updateServiceStatus(uid,id,"processing",processing));
+                        Button completed=button("Mark completed");content.addView(completed);
+                        completed.setOnClickListener(v->updateServiceStatus(uid,id,"completed",completed));
+                        Button failed=button("Mark failed");content.addView(failed);
+                        failed.setOnClickListener(v->updateServiceStatus(uid,id,"failed",failed));
+                        Button cancelled=button("Cancel request");content.addView(cancelled);
+                        cancelled.setOnClickListener(v->updateServiceStatus(uid,id,"cancelled",cancelled));
+                    }
+                }
+            }
+            Button refresh=button("Refresh service requests");content.addView(refresh);
+            refresh.setOnClickListener(v->loadServiceQueue());
+            Button support=button("Open customer support inbox");content.addView(support);
+            support.setOnClickListener(v->loadSupportQueue());
+        });
+    }
+
+    private void updateServiceStatus(String uid,String requestId,String status,Button control) {
+        if(!("operations".equals(staffRole)||"admin".equals(staffRole)||"super_admin".equals(staffRole))) {
+            toast("Your staff role cannot update service requests.");return;
+        }
+        Map<String,Object> data=new HashMap<>();
+        data.put("uid",uid);data.put("requestId",requestId);data.put("status",status);
+        data.put("note","Updated by authorized staff in the admin app. This does not execute a live provider transaction.");
+        control.setEnabled(false);control.setText("Updating…");
+        functions.getHttpsCallable("updateAdminServiceRequestStatus").call(data).addOnCompleteListener(task->{
+            if(!task.isSuccessful()){
+                control.setEnabled(true);control.setText("Mark "+status);
+                toast("Status update failed: "+message(task.getException()));return;
+            }
+            toast("Request status updated to "+status+". No live VTU transaction was executed.");
+            loadServiceQueue();
+        });
     }
 
     private void loadSupportQueue() {
