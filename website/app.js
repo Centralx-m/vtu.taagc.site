@@ -55,9 +55,38 @@ function openPage(name){document.querySelectorAll(".nav-btn").forEach(b=>b.class
 async function loadProfile(){if(!currentUser)return;const s=await getDoc(doc(db,"customers",currentUser.uid));const d=s.data()||{};$("#profile-form").fullName.value=d.fullName||currentUser.displayName||"";$("#profile-form").email.value=currentUser.email||""}
 function statusLabel(status){return ({received_test_request:"Received · Test mode",pending:"Pending",processing:"Processing",completed:"Completed",failed:"Failed",cancelled:"Cancelled"})[status]||String(status||"Status unavailable").replaceAll("_"," ")}
 function formatRequestDate(value){if(!value)return "Date unavailable";const date=typeof value.toDate==="function"?value.toDate():new Date(value);return Number.isNaN(date.getTime())?"Date unavailable":new Intl.DateTimeFormat("en-NG",{dateStyle:"medium",timeStyle:"short"}).format(date)}
-function requestMarkup(docSnap){const x=docSnap.data();const status=String(x.status||"unknown");return `<div class="list-item request-item"><div class="request-main"><strong>${escapeHtml(x.service||"Service request")}</strong><div class="small">${escapeHtml(x.recipient||"")} · ${escapeHtml(formatRequestDate(x.createdAt))}</div><div class="small request-reference">Ref: ${escapeHtml(docSnap.id)}</div></div><div class="request-side"><strong>₦${Number(x.amount||0).toLocaleString("en-NG")}</strong><span class="request-status status-${escapeHtml(status)}">${escapeHtml(statusLabel(status))}</span></div></div>`}
+function requestMarkup(docSnap){const x=docSnap.data();const status=String(x.status||"unknown");return `<div class="list-item request-item"><div class="request-main"><strong>${escapeHtml(x.service||"Service request")}</strong><div class="small">${escapeHtml(x.recipient||"")} · ${escapeHtml(formatRequestDate(x.createdAt))}</div><div class="small request-reference">Ref: ${escapeHtml(docSnap.id)}</div></div><div class="request-side"><strong>₦${Number(x.amount||0).toLocaleString("en-NG")}</strong><span class="request-status status-${escapeHtml(status)}">${escapeHtml(statusLabel(status))}</span><button class="btn ghost view-request" type="button" data-request-id="${escapeHtml(docSnap.id)}">View details</button></div></div>`}
 async function loadHistory(){const el=$("#history-list");el.textContent="Loading…";try{const q=query(collection(db,"customers",currentUser.uid,"serviceRequests"),orderBy("createdAt","desc"),limit(30));const snap=await getDocs(q);el.innerHTML=snap.empty?"No service requests yet.":snap.docs.map(requestMarkup).join("");const count=$("#dashboard-request-count");if(count)count.textContent=String(snap.size);const pending=$("#dashboard-pending-count");if(pending)pending.textContent=String(snap.docs.filter(d=>["pending","processing","received_test_request"].includes(d.data().status)).length);const latest=$("#dashboard-latest");if(latest)latest.innerHTML=snap.empty?"No requests submitted yet.":snap.docs.slice(0,3).map(requestMarkup).join("")}catch(e){el.textContent=errorText(e);const latest=$("#dashboard-latest");if(latest)latest.textContent="Activity summary is temporarily unavailable."}}
 $("#notification-list").addEventListener("click",async e=>{const button=e.target.closest("[data-notification-id]");if(!button||!currentUser)return;button.disabled=true;try{await updateDoc(doc(db,"customers",currentUser.uid,"notifications",button.dataset.notificationId),{isRead:true,readAt:serverTimestamp()});await loadNotifications()}catch(err){button.disabled=false;show($("#notification-list"),errorText(err),"error")}});
+function detailField(label,value){return `<div class="detail-field"><span class="small muted">${escapeHtml(label)}</span><strong>${escapeHtml(value??"Not provided")}</strong></div>`}
+async function showRequestDetails(requestId){
+  if(!currentUser||!requestId)return;
+  const panel=$("#request-detail"),content=$("#detail-content");
+  panel.classList.remove("hidden");content.textContent="Loading request details…";
+  panel.scrollIntoView({behavior:"smooth",block:"start"});
+  try{
+    const snap=await getDoc(doc(db,"customers",currentUser.uid,"serviceRequests",requestId));
+    if(!snap.exists()){content.textContent="This request could not be found.";return}
+    const x=snap.data();const status=String(x.status||"unknown");
+    $("#detail-title").textContent=x.service||"Service request";
+    const fields=[
+      detailField("Reference",snap.id),
+      detailField("Service",x.service),
+      detailField("Recipient / account",x.recipient),
+      detailField("Amount", "₦"+Number(x.amount||0).toLocaleString("en-NG")),
+      detailField("Network",x.network||"—"),
+      detailField("TV provider",x.provider||"—"),
+      detailField("Meter type",x.meterType||"—"),
+      detailField("Submitted",formatRequestDate(x.createdAt)),
+      detailField("Current status",statusLabel(status))
+    ].join("");
+    const history=Array.isArray(x.statusHistory)?x.statusHistory:[];
+    const timeline=history.length?history.map(item=>`<li><strong>${escapeHtml(statusLabel(item.status))}</strong><span class="small muted">${escapeHtml(formatRequestDate(item.at))}</span>${item.note?`<p class="small">${escapeHtml(item.note)}</p>`:""}</li>`).join(""):`<li><strong>${escapeHtml(statusLabel(status))}</strong><span class="small muted">${escapeHtml(formatRequestDate(x.createdAt))}</span><p class="small muted">Initial recorded status. No additional status updates have been recorded.</p></li>`;
+    content.innerHTML=`<div class="detail-grid">${fields}</div><h4>Status history</h4><ol class="status-timeline">${timeline}</ol><div class="notice info">TEST MODE — this record does not confirm payment or service delivery.</div>`;
+  }catch(err){content.textContent=errorText(err)}
+}
+$("#app-view").addEventListener("click",e=>{const button=e.target.closest("[data-request-id]");if(button){openPage("history");showRequestDetails(button.dataset.requestId)}});
+$("#close-request-detail").addEventListener("click",()=>{$("#request-detail").classList.add("hidden");$("#history-list").scrollIntoView({behavior:"smooth",block:"start"})});
 async function loadNotifications(){const el=$("#notification-list");el.textContent="Loading…";try{const snap=await getDocs(query(collection(db,"customers",currentUser.uid,"notifications"),orderBy("createdAt","desc"),limit(50)));const unread=snap.docs.filter(d=>!d.data().isRead).length;$("#unread-count").textContent=unread?String(unread):"";el.innerHTML=snap.empty?"No notifications yet.":snap.docs.map(d=>{const x=d.data();return `<div class="list-item"><div><strong>${escapeHtml(x.title||"Notification")}</strong><div class="small">${escapeHtml(x.message||"")}</div></div><div class="notification-actions"><span class="small">${x.isRead?"Read":"New"}</span>${x.isRead?"":`<button class="btn ghost mark-read" type="button" data-notification-id="${escapeHtml(d.id)}">Mark read</button>`}</div></div>`}).join("")}catch(e){el.textContent=errorText(e)}}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 let pendingServiceRequest=null;
