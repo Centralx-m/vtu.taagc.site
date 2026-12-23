@@ -611,7 +611,7 @@ class AccountScreen extends StatelessWidget {
           Card(child: Column(children: [
             ListTile(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(user.emailVerified ? 'Email verified' : 'Email not verified'), subtitle: user.emailVerified ? null : const Text('Check your inbox for a verification link.'), trailing: user.emailVerified ? const Icon(Icons.verified, color: Colors.green) : TextButton(onPressed: () async { try { await user.sendEmailVerification(); if (context.mounted) showNotice(context, 'Verification email sent.'); } on FirebaseAuthException catch (e) { if (context.mounted) showNotice(context, e.message ?? 'Could not send verification email.'); } }, child: const Text('Send'))),
             const Divider(height: 1),
-            ListTile(leading: const Icon(Icons.support_agent), title: const Text('Help and support'), trailing: const Icon(Icons.chevron_right), onTap: () => showNotice(context, 'Support contact: admin@taagc.site')),
+            ListTile(leading: const Icon(Icons.support_agent), title: const Text('Help and support'), subtitle: const Text('Send a request to the TAAGC support team'), trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportScreen()))),
             const Divider(height: 1),
             const ListTile(leading: Icon(Icons.privacy_tip_outlined), title: Text('Privacy and security')),
             const Divider(height: 1),
@@ -621,6 +621,145 @@ class AccountScreen extends StatelessWidget {
           const Center(child: Text('A TAAGC company division', style: TextStyle(color: Colors.black45, fontSize: 12))),
         ]);
       },
+    );
+  }
+}
+
+class SupportScreen extends StatefulWidget {
+  const SupportScreen({super.key});
+
+  @override
+  State<SupportScreen> createState() => _SupportScreenState();
+}
+
+class _SupportScreenState extends State<SupportScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _subject = TextEditingController();
+  final _message = TextEditingController();
+  String _category = 'General enquiry';
+  bool _submitting = false;
+
+  static const _categories = [
+    'General enquiry',
+    'Account and login',
+    'Airtime or data',
+    'Electricity or TV',
+    'Payment and billing',
+    'Report a problem',
+  ];
+
+  @override
+  void dispose() {
+    _subject.dispose();
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      showNotice(context, 'Please sign in before submitting a support request.');
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      await FirebaseFirestore.instance.collection('customers')
+          .doc(user.uid).collection('supportRequests').add({
+        'uid': user.uid,
+        'email': user.email,
+        'category': _category,
+        'subject': _subject.text.trim(),
+        'message': _message.text.trim(),
+        'status': 'open',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      showNotice(context, 'Support request submitted successfully.');
+    } on FirebaseException catch (e) {
+      if (mounted) showNotice(context, e.code == 'permission-denied'
+          ? 'Support submission is not enabled yet. Please contact admin@taagc.site.'
+          : 'Could not submit your request. Please try again.');
+    } catch (_) {
+      if (mounted) showNotice(context, 'Could not submit your request. Please try again.');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Help and support')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('How can we help?', style: TextStyle(
+            fontSize: 24, fontWeight: FontWeight.w800, color: Color(0xFF10243A))),
+          const SizedBox(height: 7),
+          const Text('Send a message to the TAAGC Digital Services support team.',
+            style: TextStyle(color: Colors.black54)),
+          const SizedBox(height: 20),
+          Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Category', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: _category,
+                  decoration: const InputDecoration(border: OutlineInputBorder()),
+                  items: _categories.map((item) =>
+                    DropdownMenuItem(value: item, child: Text(item))).toList(),
+                  onChanged: _submitting ? null : (value) =>
+                    setState(() => _category = value ?? _categories.first),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _subject,
+                  maxLength: 100,
+                  decoration: const InputDecoration(
+                    labelText: 'Subject', border: OutlineInputBorder()),
+                  validator: (value) => value == null || value.trim().length < 5
+                    ? 'Enter a subject with at least 5 characters.' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _message,
+                  minLines: 5,
+                  maxLines: 8,
+                  maxLength: 2000,
+                  decoration: const InputDecoration(
+                    labelText: 'Describe your issue',
+                    alignLabelWithHint: true,
+                    border: OutlineInputBorder()),
+                  validator: (value) => value == null || value.trim().length < 20
+                    ? 'Please provide at least 20 characters.' : null,
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: _submitting ? null : _submit,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52)),
+                  child: _submitting
+                    ? const SizedBox(height: 22, width: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Submit support request'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Card(child: ListTile(
+            leading: Icon(Icons.info_outline, color: Color(0xFF087E70)),
+            title: Text('Support contact'),
+            subtitle: Text('You can also email admin@taagc.site. Do not include your password or payment PIN.'),
+          )),
+        ],
+      ),
     );
   }
 }
