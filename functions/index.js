@@ -154,6 +154,9 @@ exports.setStaffAccess = onCall(
     let user;
     try { user = await authAdmin.getUser(uid); }
     catch { throw new HttpsError("not-found", "No Firebase Auth user exists with that UID."); }
+    if (user.customClaims?.super_admin === true) {
+      throw new HttpsError("failed-precondition", "A super administrator cannot be changed through staff role management.");
+    }
     const claims = { ...(user.customClaims || {}) };
     delete claims.admin;
     delete claims.super_admin;
