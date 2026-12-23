@@ -47,6 +47,18 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /notifications/{notificationId} {
+        // Notifications are created by trusted server-side services only.
+        allow read: if signedIn() && request.auth.uid == customerId;
+        allow update: if signedIn()
+          && request.auth.uid == customerId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['isRead', 'readAt'])
+          && request.resource.data.isRead == true
+          && request.resource.data.readAt == request.time;
+        allow create, delete: if false;
+      }
+
       match /transactions/{transactionId} {
         allow read: if signedIn() && request.auth.uid == customerId;
         allow write: if false;
