@@ -362,12 +362,14 @@ public class MainActivity extends Activity {
                     String category=doc.getString("category");
                     String subject=doc.getString("subject");
                     String status=doc.getString("status");
+                    String response=doc.getString("response");
                     Timestamp created=doc.getTimestamp("createdAt");
                     String details=(subject==null?"Support request":subject)
                         +"\\nCategory: "+(category==null?"—":category)
                         +"\\nStatus: "+(status==null?"open":status)
                         +"\\nReference: "+doc.getId()
-                        +(created==null?"":"\\nSubmitted: "+format.format(created.toDate()));
+                        +(created==null?"":"\\nSubmitted: "+format.format(created.toDate()))
+                        +(response==null?"":"\\n\\nTAAGC RESPONSE:\\n"+response);
                     card("SUPPORT REQUEST",details,panel);
                 }
             });
