@@ -7,6 +7,11 @@ on:
       - main
     paths:
       - "lib/**"
+      - "functions/**"
+      - "firebase.json"
+      - ".firebaserc"
+      - "firestore.rules"
+      - "BACKEND-SETUP.md"
       - "pubspec.yaml"
       - "google-services.json"
       - ".github/workflows/android-apk.yml"
@@ -21,6 +26,17 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Node.js for backend validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install and test backend
+        run: |
+          npm install --prefix functions
+          npm test --prefix functions
+          npm run check --prefix functions
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
