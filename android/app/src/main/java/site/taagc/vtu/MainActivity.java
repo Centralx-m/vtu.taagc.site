@@ -264,8 +264,26 @@ public class MainActivity extends Activity {
         FirebaseUser user=auth.getCurrentUser();
         if(user==null||!user.isEmailVerified()){showProfile();toast(user==null?"Sign in to view notifications.":"Verify your email to view notifications.");return;}
         shell("Notifications");
-        card("SERVICE UPDATES","Status updates recorded against your service requests appear here.",panel);
-        TextView loading=txt("Loading updates…",14,white,false); content.addView(loading);
+        card("SERVICE UPDATES","Service progress and replies from TAAGC support appear here.",panel);
+        TextView noticesLoading=txt("Loading account notifications…",14,white,false); content.addView(noticesLoading);
+        FirebaseFirestore.getInstance().collection("customers").document(user.getUid())
+            .collection("notifications").orderBy("createdAt",Query.Direction.DESCENDING).limit(30).get()
+            .addOnCompleteListener(noticeTask->{
+                content.removeView(noticesLoading);
+                if(noticeTask.isSuccessful()&&noticeTask.getResult()!=null){
+                    SimpleDateFormat noticeFormat=new SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault());
+                    for(QueryDocumentSnapshot notice:noticeTask.getResult()){
+                        String title=notice.getString("title");
+                        String body=notice.getString("message");
+                        Timestamp created=notice.getTimestamp("createdAt");
+                        card(title==null?"ACCOUNT NOTIFICATION":title.toUpperCase(),
+                            (body==null?"":body)+(created==null?"":"\\n"+noticeFormat.format(created.toDate())),panel);
+                    }
+                } else if(!noticeTask.isSuccessful()) {
+                    card("ACCOUNT NOTIFICATIONS UNAVAILABLE",errorMessage(noticeTask.getException()),panel);
+                }
+            });
+        TextView loading=txt("Loading service status updates…",14,white,false); content.addView(loading);
         FirebaseFirestore.getInstance().collection("customers").document(user.getUid())
             .collection("serviceRequests").orderBy("createdAt",Query.Direction.DESCENDING).limit(40).get()
             .addOnCompleteListener(task->{
