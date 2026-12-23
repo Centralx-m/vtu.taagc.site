@@ -134,10 +134,42 @@ public class MainActivity extends Activity {
         shell("Home");
         FirebaseUser user=auth.getCurrentUser();
         String account=user==null?"Sign in to access your account":(user.isEmailVerified()?"Verified: "+user.getEmail():"Email verification pending: "+user.getEmail());
-        LinearLayout wallet=card("WALLET BALANCE","₦0.00  •  "+account,Color.rgb(8,28,69));
-        Button fund=new Button(this); fund.setText("+  Fund Wallet"); fund.setAllCaps(false); fund.setTextColor(navy); fund.setBackground(shape(gold,0,16));
-        wallet.addView(fund); fund.setOnClickListener(v->showService("Wallet Funding","Wallet funding is not active until payment integration is approved."));
-        TextView label=txt("OUR SERVICES",17,gold,true); label.setPadding(3,10,0,8); content.addView(label);
+        LinearLayout wallet=new LinearLayout(this);
+        wallet.setOrientation(LinearLayout.VERTICAL);
+        wallet.setPadding(20,18,20,18);
+        wallet.setBackground(shape(Color.rgb(8,31,76),gold,24));
+
+        TextView walletLabel=txt("MY WALLET  •  AVAILABLE BALANCE",12,Color.LTGRAY,true);
+        wallet.addView(walletLabel);
+
+        TextView balance=txt("₦0.00",32,white,true);
+        balance.setPadding(0,8,0,5);
+        wallet.addView(balance);
+
+        TextView accountLine=txt(account,11,Color.LTGRAY,false);
+        accountLine.setMaxLines(2);
+        wallet.addView(accountLine);
+
+        Button fund=new Button(this);
+        fund.setText("+   FUND WALLET");
+        fund.setTextSize(14);
+        fund.setAllCaps(false);
+        fund.setTextColor(navy);
+        fund.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        fund.setMinHeight(52);
+        fund.setBackground(shape(gold,0,16));
+        LinearLayout.LayoutParams fundParams=new LinearLayout.LayoutParams(-1,-2);
+        fundParams.setMargins(0,16,0,0);
+        wallet.addView(fund,fundParams);
+        fund.setOnClickListener(v->showService("Wallet Funding","Wallet funding is not active until payment integration is approved."));
+
+        LinearLayout.LayoutParams walletParams=new LinearLayout.LayoutParams(-1,-2);
+        walletParams.setMargins(0,0,0,16);
+        content.addView(wallet,walletParams);
+
+        TextView label=txt("BUY SERVICES",18,gold,true);
+        label.setPadding(3,6,0,10);
+        content.addView(label);
         serviceRow("☎","Airtime Top-up","Select network and enter phone number","🌐","Data Bundles","Choose a network and data plan");
         serviceRow("ϟ","Electricity","Select provider and meter details","▣","Cable TV","Choose provider and smartcard number");
         serviceRow("▣","Wallet Funding","Secure wallet funding options","₦","Money Transfer","Transfer availability requires activation");
