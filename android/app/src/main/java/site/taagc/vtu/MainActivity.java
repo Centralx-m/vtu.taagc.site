@@ -90,15 +90,44 @@ public class MainActivity extends Activity {
     }
 
     private void serviceTile(LinearLayout row,String icon,String name,String hint) {
-        Button b=new Button(this); b.setText(icon+"\n"+name); b.setAllCaps(false); b.setTextSize(13);
-        b.setTextColor(white); b.setGravity(Gravity.CENTER); b.setMinHeight(105); b.setBackground(shape(panel,Color.rgb(71,151,255),18));
-        b.setOnClickListener(v->showService(name,hint)); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
-        p.setMargins(3,3,3,3); row.addView(b,p);
+        LinearLayout tile=new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(10,14,10,14);
+        tile.setMinimumHeight(158);
+        tile.setBackground(shape(Color.rgb(7,29,70),gold,22));
+        tile.setClickable(true);
+        tile.setFocusable(true);
+
+        TextView symbol=txt(icon,34,gold,true);
+        symbol.setGravity(Gravity.CENTER);
+        tile.addView(symbol,new LinearLayout.LayoutParams(-1,48));
+
+        TextView title=txt(name,15,white,true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0,7,0,3);
+        tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
+
+        TextView description=txt(hint,11,Color.LTGRAY,false);
+        description.setGravity(Gravity.CENTER);
+        description.setMaxLines(2);
+        description.setPadding(2,3,2,0);
+        tile.addView(description,new LinearLayout.LayoutParams(-1,-2));
+
+        tile.setOnClickListener(v->showService(name,hint));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+        p.setMargins(5,5,5,5);
+        row.addView(tile,p);
     }
     private void serviceRow(String i1,String n1,String h1,String i2,String n2,String h2) {
-        LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
-        serviceTile(row,i1,n1,h1); serviceTile(row,i2,n2,h2);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,7); content.addView(row,p);
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        serviceTile(row,i1,n1,h1);
+        serviceTile(row,i2,n2,h2);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.setMargins(0,0,0,10);
+        content.addView(row,p);
     }
 
     private void showHome() {
