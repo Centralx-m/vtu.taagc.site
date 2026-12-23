@@ -601,6 +601,34 @@ exports.createWalletWithdrawalRequest = onCall(
   },
 );
 
+
+exports.listMyWalletWithdrawals = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to view withdrawal history.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("permission-denied", "Verify your email to view withdrawal history.");
+    }
+    const snapshot = await db.collection("walletWithdrawals")
+      .where("uid", "==", request.auth.uid)
+      .orderBy("createdAt", "desc")
+      .limit(50).get();
+    return { requests: snapshot.docs.map((doc) => {
+      const item = doc.data();
+      return {
+        requestId: doc.id,
+        amountMinor: item.amountMinor,
+        currency: item.currency || "NGN",
+        bankName: item.bankName || null,
+        status: item.status || "pending_review",
+        reviewNote: item.reviewNote || null,
+        createdAt: item.createdAt?.toDate ? item.createdAt.toDate().toISOString() : null,
+        reviewedAt: item.reviewedAt?.toDate ? item.reviewedAt.toDate().toISOString() : null,
+      };
+    }) };
+  },
+);
+
 exports.listAdminWalletWithdrawals = onCall(
   { region: REGION, enforceAppCheck: false },
   async (request) => {
