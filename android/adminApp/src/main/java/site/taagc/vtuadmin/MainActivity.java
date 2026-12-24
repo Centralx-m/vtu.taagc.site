@@ -89,6 +89,8 @@ public class MainActivity extends Activity {
         addAdminMenuItem(glass,dialog,"✉","Customer Support",()->loadSupportQueue());
         if("admin".equals(staffRole)||"super_admin".equals(staffRole))
             addAdminMenuItem(glass,dialog,"▣","Withdrawal Reviews",()->loadWithdrawalQueue());
+        if("admin".equals(staffRole)||"super_admin".equals(staffRole))
+            addAdminMenuItem(glass,dialog,"₦","Service Pricing",()->showServicePricing());
         if("super_admin".equals(staffRole))
             addAdminMenuItem(glass,dialog,"♙","Staff Management",()->showStaffManagement());
         TextView logout=label("⇥   Sign Out",15,Color.rgb(255,150,150),true);
@@ -173,6 +175,10 @@ public class MainActivity extends Activity {
             Button withdrawals=button("Wallet withdrawal approvals");
             content.addView(withdrawals);
             withdrawals.setOnClickListener(v->loadWithdrawalQueue());
+        }
+        if("admin".equals(staffRole)||"super_admin".equals(staffRole)) {
+            Button pricing=button("Manage VTU service pricing");content.addView(pricing);
+            pricing.setOnClickListener(v->showServicePricing());
         }
         if("super_admin".equals(staffRole)) {
             Button staff=button("Manage staff access");content.addView(staff);
@@ -288,6 +294,94 @@ public class MainActivity extends Activity {
                 ?"Approved for payout processing. No bank transfer was made."
                 :"Request rejected; reserved funds returned to customer wallet.");
             loadWithdrawalQueue();
+        });
+    }
+
+    private void showServicePricing() {
+        if(!("admin".equals(staffRole)||"super_admin".equals(staffRole))) {
+            toast("Only Admin or Super Admin can view service pricing.");return;
+        }
+        start("VTU Service Pricing");
+        boolean canManage="super_admin".equals(staffRole);
+        panel("MANAGEMENT-CONTROLLED PRICING",canManage
+            ? "Set markup percentage and fixed fee for each service. Values are saved in NGN and converted to kobo on the server."
+            : "Read-only pricing controls. Only the Super Admin can change approved pricing rules.");
+        String[] services={"Airtime","Mobile data","Electricity","TV subscriptions"};
+        Map<String,EditText[]> fields=new HashMap<>();
+        for(String service:services) {
+            panel(service.toUpperCase(),"TAAGC customer price is calculated from provider cost plus the configured markup and fee.");
+            EditText markup=field("Markup percentage (e.g. 5.00)",false);
+            markup.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            EditText fee=field("Fixed fee in NGN (e.g. 1.00)",false);
+            fee.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            EditText enabled=field("Enabled: yes or no",false);
+            enabled.setInputType(InputType.TYPE_CLASS_TEXT);
+            if(!canManage){markup.setEnabled(false);fee.setEnabled(false);enabled.setEnabled(false);}
+            fields.put(service,new EditText[]{markup,fee,enabled});
+        }
+        TextView loading=label("Loading saved pricing rules…",14,Color.WHITE,false);content.addView(loading);
+        functions.getHttpsCallable("getAdminServicePricing").call().addOnCompleteListener(task->{
+            content.removeView(loading);
+            if(!task.isSuccessful()){panel("PRICING UNAVAILABLE",message(task.getException()));return;}
+            Object raw=((Map<?,?>)task.getResult().getData()).get("rules");
+            if(raw instanceof Map) {
+                Map<?,?> rules=(Map<?,?>)raw;
+                for(String service:services) {
+                    Object item=rules.get(service);
+                    if(!(item instanceof Map))continue;
+                    Map<?,?> rule=(Map<?,?>)item;
+                    EditText[] row=fields.get(service);
+                    Object basis=rule.get("markupBasisPoints");
+                    Object fixed=rule.get("fixedFeeMinor");
+                    row[0].setText(basis instanceof Number
+                        ? new java.math.BigDecimal(((Number)basis).toString()).movePointLeft(2).stripTrailingZeros().toPlainString() : "0");
+                    row[1].setText(fixed instanceof Number
+                        ? new java.math.BigDecimal(((Number)fixed).toString()).movePointLeft(2).setScale(2,java.math.RoundingMode.UNNECESSARY).toPlainString() : "0.00");
+                    row[2].setText(Boolean.TRUE.equals(rule.get("enabled"))?"yes":"no");
+                }
+            }
+            if(canManage) {
+                Button save=button("Save pricing rules");content.addView(save);
+                save.setOnClickListener(v->saveServicePricing(fields,save));
+            } else {
+                panel("ACCESS LEVEL","You have read-only pricing access. Contact the Super Admin for changes.");
+            }
+            Button refresh=button("Refresh pricing");content.addView(refresh);
+            refresh.setOnClickListener(v->showServicePricing());
+            Button home=button("Back to dashboard");content.addView(home);home.setOnClickListener(v->showDashboard());
+        });
+    }
+
+    private void saveServicePricing(Map<String,EditText[]> fields,Button save) {
+        if(!"super_admin".equals(staffRole)){toast("Only the Super Admin can change pricing.");return;}
+        Map<String,Object> rules=new HashMap<>();
+        try {
+            for(String service:new String[]{"Airtime","Mobile data","Electricity","TV subscriptions"}) {
+                EditText[] row=fields.get(service);
+                java.math.BigDecimal percent=new java.math.BigDecimal(row[0].getText().toString().trim());
+                java.math.BigDecimal fee=new java.math.BigDecimal(row[1].getText().toString().trim());
+                int basisPoints=percent.movePointRight(2).setScale(0,java.math.RoundingMode.UNNECESSARY).intValueExact();
+                int fixedMinor=fee.movePointRight(2).setScale(0,java.math.RoundingMode.UNNECESSARY).intValueExact();
+                String active=row[2].getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+                if(!"yes".equals(active)&&!"no".equals(active))throw new IllegalArgumentException("Enabled must be yes or no for "+service+".");
+                if(basisPoints<0||basisPoints>5000||fixedMinor<0||fixedMinor>100000)
+                    throw new IllegalArgumentException("Pricing values are outside the permitted limits for "+service+".");
+                Map<String,Object> rule=new HashMap<>();
+                rule.put("markupBasisPoints",basisPoints);
+                rule.put("fixedFeeMinor",fixedMinor);
+                rule.put("enabled","yes".equals(active));
+                rules.put(service,rule);
+            }
+        } catch(Exception error) {
+            toast("Check pricing values: "+(error.getMessage()==null?"Invalid number or decimal precision.":error.getMessage()));return;
+        }
+        Map<String,Object> data=new HashMap<>();data.put("rules",rules);
+        save.setEnabled(false);save.setText("Saving approved pricing…");
+        functions.getHttpsCallable("saveAdminServicePricing").call(data).addOnCompleteListener(task->{
+            save.setEnabled(true);save.setText("Save pricing rules");
+            if(!task.isSuccessful()){toast("Pricing save failed: "+message(task.getException()));return;}
+            toast("Pricing rules saved successfully.");
+            showServicePricing();
         });
     }
 
