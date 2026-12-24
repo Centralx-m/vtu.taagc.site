@@ -179,8 +179,11 @@ test("maps VTU.ng sandbox keys to the sandbox API only", () => {
   });
 });
 
-test("maps VTU.ng live keys to the live API only", () => {
-  assert.deepEqual(_test.getVtuNgApiConfig("vtu_sk_live_example"), {
+test("blocks VTU.ng live keys unless live mode is explicitly enabled", () => {
+  assert.throws(() => _test.getVtuNgApiConfig("vtu_sk_live_example"), {
+    code: "failed-precondition",
+  });
+  assert.deepEqual(_test.getVtuNgApiConfig("vtu_sk_live_example", true), {
     baseUrl: "https://api.vtu.ng/v1",
     environment: "live",
   });
