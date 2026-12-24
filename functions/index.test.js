@@ -206,3 +206,42 @@ test("rejects unsupported VTU.ng data networks", () => {
     code: "invalid-argument",
   });
 });
+
+const validPricingRules = {
+  "Airtime": { markupBasisPoints: 500, fixedFeeMinor: 100, enabled: true },
+  "Mobile data": { markupBasisPoints: 300, fixedFeeMinor: 50, enabled: true },
+  "Electricity": { markupBasisPoints: 250, fixedFeeMinor: 100, enabled: false },
+  "TV subscriptions": { markupBasisPoints: 400, fixedFeeMinor: 100, enabled: true },
+};
+
+test("accepts complete management pricing rules for all VTU services", () => {
+  assert.deepEqual(_test.validateServicePricingRules(validPricingRules), validPricingRules);
+});
+
+test("rejects incomplete or unexpected service pricing rules", () => {
+  const incomplete = { ...validPricingRules };
+  delete incomplete["Airtime"];
+  assert.throws(() => _test.validateServicePricingRules(incomplete), {
+    code: "invalid-argument",
+  });
+});
+
+test("rejects pricing values outside the configured limits", () => {
+  const invalid = {
+    ...validPricingRules,
+    "Airtime": { markupBasisPoints: 5001, fixedFeeMinor: 100, enabled: true },
+  };
+  assert.throws(() => _test.validateServicePricingRules(invalid), {
+    code: "invalid-argument",
+  });
+});
+
+test("calculates customer price using provider cost, markup and fixed fee in kobo", () => {
+  assert.equal(_test.calculateCustomerPriceMinor(10000, validPricingRules["Airtime"]), 10600);
+});
+
+test("refuses to calculate customer price when service pricing is disabled", () => {
+  assert.throws(() => _test.calculateCustomerPriceMinor(10000, validPricingRules["Electricity"]), {
+    code: "failed-precondition",
+  });
+});
