@@ -294,14 +294,87 @@ function requirePermission(request, permission) {
   const permissions = {
     support: ["requests:read", "support:reply"],
     operations: ["requests:read", "requests:update"],
-    admin: ["requests:read", "requests:update", "staff:read", "support:reply", "withdrawals:read", "withdrawals:review"],
-    super_admin: ["requests:read", "requests:update", "staff:read", "staff:manage", "support:reply", "withdrawals:read", "withdrawals:review"],
+    admin: ["requests:read", "requests:update", "staff:read", "support:reply", "withdrawals:read", "withdrawals:review", "pricing:read"],
+    super_admin: ["requests:read", "requests:update", "staff:read", "staff:manage", "support:reply", "withdrawals:read", "withdrawals:review", "pricing:read", "pricing:manage"],
   };
   if (!role || !permissions[role].includes(permission)) {
     throw new HttpsError("permission-denied", "Your staff role does not permit this action.");
   }
   return role;
 }
+
+const PRICED_SERVICES = ["Airtime", "Mobile data", "Electricity", "TV subscriptions"];
+
+function validateServicePricingRules(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new HttpsError("invalid-argument", "Service pricing rules are required.");
+  }
+  const keys = Object.keys(data).sort();
+  if (keys.join("|") !== [...PRICED_SERVICES].sort().join("|")) {
+    throw new HttpsError("invalid-argument", "Provide pricing rules for all four supported services.");
+  }
+  const rules = {};
+  for (const service of PRICED_SERVICES) {
+    const rule = data[service];
+    if (!rule || typeof rule !== "object" || Array.isArray(rule)
+        || Object.keys(rule).some((key) => !["markupBasisPoints", "fixedFeeMinor", "enabled"].includes(key))) {
+      throw new HttpsError("invalid-argument", "Each service needs a valid pricing rule.");
+    }
+    const { markupBasisPoints, fixedFeeMinor, enabled } = rule;
+    if (!Number.isSafeInteger(markupBasisPoints) || markupBasisPoints < 0 || markupBasisPoints > 5000
+        || !Number.isSafeInteger(fixedFeeMinor) || fixedFeeMinor < 0 || fixedFeeMinor > 100000
+        || typeof enabled !== "boolean") {
+      throw new HttpsError("invalid-argument", "Markup, fixed fee, or enabled setting is outside the allowed range.");
+    }
+    rules[service] = { markupBasisPoints, fixedFeeMinor, enabled };
+  }
+  return rules;
+}
+
+function calculateCustomerPriceMinor(providerCostMinor, rule) {
+  if (!Number.isSafeInteger(providerCostMinor) || providerCostMinor <= 0
+      || !rule || !Number.isSafeInteger(rule.markupBasisPoints)
+      || !Number.isSafeInteger(rule.fixedFeeMinor) || rule.enabled !== true) {
+    throw new HttpsError("failed-precondition", "A valid active pricing rule and provider cost are required.");
+  }
+  const markedUp = Math.ceil(providerCostMinor * (10000 + rule.markupBasisPoints) / 10000);
+  const total = markedUp + rule.fixedFeeMinor;
+  if (!Number.isSafeInteger(total) || total <= providerCostMinor) {
+    throw new HttpsError("failed-precondition", "The calculated customer price is invalid.");
+  }
+  return total;
+}
+
+exports.getAdminServicePricing = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requirePermission(request, "pricing:read");
+    const snap = await db.collection("platformConfig").doc("servicePricing").get();
+    return {
+      configured: snap.exists,
+      currency: "NGN",
+      rules: snap.exists ? (snap.data().rules || {}) : {},
+      updatedAt: snap.exists && snap.data().updatedAt?.toDate
+        ? snap.data().updatedAt.toDate().toISOString() : null,
+    };
+  },
+);
+
+exports.saveAdminServicePricing = onCall(
+  { region: REGION, enforceAppCheck: false },
+  async (request) => {
+    requirePermission(request, "pricing:manage");
+    const rules = validateServicePricingRules(request.data?.rules);
+    await db.collection("platformConfig").doc("servicePricing").set({
+      currency: "NGN",
+      rules,
+      status: "management_approved",
+      updatedBy: request.auth.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { saved: true, currency: "NGN", status: "management_approved", rules };
+  },
+);
 
 function validateStaffAccess(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -889,7 +962,7 @@ exports.getVtuNgDataPlans = onCall(
   },
 );
 
-exports._test = { validateServiceRequest, validateAdminStatusUpdate, validateStaffAccess, validateSupportReply, staffRoleFromClaims, getVtuNgApiConfig, validateVtuNgDataNetwork };
+exports._test = { validateServiceRequest, validateAdminStatusUpdate, validateStaffAccess, validateSupportReply, staffRoleFromClaims, getVtuNgApiConfig, validateVtuNgDataNetwork, validateServicePricingRules, calculateCustomerPriceMinor };
 
 
 // Paystack webhook: authenticate the exact raw request body before processing events.
