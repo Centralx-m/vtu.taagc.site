@@ -2,11 +2,12 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
-const { defineSecret } = require("firebase-functions/params");
+const { defineSecret, defineBoolean } = require("firebase-functions/params");
 const crypto = require("node:crypto");
 
 const PAYSTACK_SECRET_KEY = defineSecret("PAYSTACK_SECRET_KEY");
 const VTU_NG_API_KEY = defineSecret("VTU_NG_API_KEY");
+const VTU_NG_LIVE_ENABLED = defineBoolean("VTU_NG_LIVE_ENABLED", { default: false });
 
 initializeApp();
 
@@ -788,7 +789,7 @@ exports.completeAdminWalletWithdrawal = onCall(
 // A vtu_sk_test_ key can only reach sandbox; a vtu_sk_live_ key can only reach live.
 const VTU_NG_DATA_NETWORKS = new Set(["mtn", "airtel", "glo", "t2mobile", "smile"]);
 
-function getVtuNgApiConfig(apiKey) {
+function getVtuNgApiConfig(apiKey, allowLive = false) {
   if (typeof apiKey !== "string") {
     throw new HttpsError("failed-precondition", "VTU.ng API key is not configured.");
   }
@@ -797,6 +798,9 @@ function getVtuNgApiConfig(apiKey) {
     return { baseUrl: "https://sandbox.vtu.ng/v1", environment: "sandbox" };
   }
   if (key.startsWith("vtu_sk_live_")) {
+    if (allowLive !== true) {
+      throw new HttpsError("failed-precondition", "Live VTU processing is disabled. Sandbox remains the default until production approval.");
+    }
     return { baseUrl: "https://api.vtu.ng/v1", environment: "live" };
   }
   throw new HttpsError("failed-precondition", "VTU.ng API key format is invalid. Configure a secret test or live key.");
@@ -812,7 +816,7 @@ function validateVtuNgDataNetwork(value) {
 
 async function getVtuNgReadData(path, cacheKey) {
   const apiKey = VTU_NG_API_KEY.value();
-  const config = getVtuNgApiConfig(apiKey);
+  const config = getVtuNgApiConfig(apiKey, VTU_NG_LIVE_ENABLED.value());
   const cacheRef = db.collection("providerCache").doc("vtu_ng_" + config.environment + "_" + cacheKey);
   const cached = await cacheRef.get();
   if (cached.exists) {
