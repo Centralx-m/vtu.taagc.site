@@ -6,6 +6,7 @@ const { defineSecret } = require("firebase-functions/params");
 const crypto = require("node:crypto");
 
 const PAYSTACK_SECRET_KEY = defineSecret("PAYSTACK_SECRET_KEY");
+const VTU_NG_API_KEY = defineSecret("VTU_NG_API_KEY");
 
 initializeApp();
 
@@ -782,7 +783,109 @@ exports.completeAdminWalletWithdrawal = onCall(
   },
 );
 
-exports._test = { validateServiceRequest, validateAdminStatusUpdate, validateStaffAccess, validateSupportReply, staffRoleFromClaims };
+
+// VTU.ng catalogue reads. Secret keys stay in Firebase Functions Secret Manager.
+// A vtu_sk_test_ key can only reach sandbox; a vtu_sk_live_ key can only reach live.
+const VTU_NG_DATA_NETWORKS = new Set(["mtn", "airtel", "glo", "t2mobile", "smile"]);
+
+function getVtuNgApiConfig(apiKey) {
+  if (typeof apiKey !== "string") {
+    throw new HttpsError("failed-precondition", "VTU.ng API key is not configured.");
+  }
+  const key = apiKey.trim();
+  if (key.startsWith("vtu_sk_test_")) {
+    return { baseUrl: "https://sandbox.vtu.ng/v1", environment: "sandbox" };
+  }
+  if (key.startsWith("vtu_sk_live_")) {
+    return { baseUrl: "https://api.vtu.ng/v1", environment: "live" };
+  }
+  throw new HttpsError("failed-precondition", "VTU.ng API key format is invalid. Configure a secret test or live key.");
+}
+
+function validateVtuNgDataNetwork(value) {
+  const network = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (!VTU_NG_DATA_NETWORKS.has(network)) {
+    throw new HttpsError("invalid-argument", "Choose a supported data network.");
+  }
+  return network;
+}
+
+async function getVtuNgReadData(path, cacheKey) {
+  const apiKey = VTU_NG_API_KEY.value();
+  const config = getVtuNgApiConfig(apiKey);
+  const cacheRef = db.collection("providerCache").doc("vtu_ng_" + config.environment + "_" + cacheKey);
+  const cached = await cacheRef.get();
+  if (cached.exists) {
+    const item = cached.data();
+    if (item.expiresAt?.toMillis && item.expiresAt.toMillis() > Date.now()) {
+      return { data: item.data, environment: config.environment, cached: true };
+    }
+  }
+
+  let response;
+  try {
+    response = await fetch(config.baseUrl + path, {
+      method: "GET",
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new HttpsError("unavailable", "VTU.ng is temporarily unreachable. Please try again.");
+  }
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw new HttpsError("unavailable", "VTU.ng returned an unreadable response."); }
+  if (!response.ok) {
+    const code = payload?.error?.code || "provider_error";
+    const message = code === "invalid_scope"
+      ? "The VTU.ng API key needs the bills:read permission."
+      : code === "authentication_failed" || code === "authentication_required"
+        ? "VTU.ng rejected the configured API key."
+        : "VTU.ng could not provide the requested catalogue.";
+    throw new HttpsError("unavailable", message, { providerCode: code, httpStatus: response.status });
+  }
+  if (!Object.prototype.hasOwnProperty.call(payload || {}, "data")) {
+    throw new HttpsError("unavailable", "VTU.ng catalogue response is missing its data field.");
+  }
+  await cacheRef.set({
+    data: payload.data,
+    environment: config.environment,
+    fetchedAt: FieldValue.serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 1000),
+  });
+  return { data: payload.data, environment: config.environment, cached: false };
+}
+
+function requireVerifiedCustomer(request) {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to continue.");
+  if (request.auth.token.email_verified !== true) {
+    throw new HttpsError("permission-denied", "Verify your email before accessing VTU services.");
+  }
+}
+
+exports.getVtuNgCatalog = onCall(
+  { region: REGION, secrets: [VTU_NG_API_KEY], enforceAppCheck: false },
+  async (request) => {
+    requireVerifiedCustomer(request);
+    const result = await getVtuNgReadData("/bills/catalog", "catalog");
+    return { catalog: result.data, environment: result.environment, cached: result.cached };
+  },
+);
+
+exports.getVtuNgDataPlans = onCall(
+  { region: REGION, secrets: [VTU_NG_API_KEY], enforceAppCheck: false },
+  async (request) => {
+    requireVerifiedCustomer(request);
+    const network = validateVtuNgDataNetwork(request.data?.network);
+    const result = await getVtuNgReadData(
+      "/bills/data-plans?network=" + encodeURIComponent(network),
+      "data_plans_" + network,
+    );
+    return { network, plans: result.data, environment: result.environment, cached: result.cached };
+  },
+);
+
+exports._test = { validateServiceRequest, validateAdminStatusUpdate, validateStaffAccess, validateSupportReply, staffRoleFromClaims, getVtuNgApiConfig, validateVtuNgDataNetwork };
 
 
 // Paystack webhook: authenticate the exact raw request body before processing events.
