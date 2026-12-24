@@ -170,3 +170,36 @@ test("resolves staff permissions from trusted custom claims", () => {
   assert.equal(_test.staffRoleFromClaims({ super_admin: true }), "super_admin");
   assert.equal(_test.staffRoleFromClaims({}), null);
 });
+
+
+test("maps VTU.ng sandbox keys to the sandbox API only", () => {
+  assert.deepEqual(_test.getVtuNgApiConfig("vtu_sk_test_example"), {
+    baseUrl: "https://sandbox.vtu.ng/v1",
+    environment: "sandbox",
+  });
+});
+
+test("maps VTU.ng live keys to the live API only", () => {
+  assert.deepEqual(_test.getVtuNgApiConfig("vtu_sk_live_example"), {
+    baseUrl: "https://api.vtu.ng/v1",
+    environment: "live",
+  });
+});
+
+test("rejects invalid VTU.ng key prefixes", () => {
+  assert.throws(() => _test.getVtuNgApiConfig("not-a-vtu-key"), {
+    code: "failed-precondition",
+  });
+});
+
+test("accepts supported VTU.ng data networks", () => {
+  for (const network of ["mtn", "airtel", "glo", "t2mobile", "smile"]) {
+    assert.equal(_test.validateVtuNgDataNetwork(network.toUpperCase()), network);
+  }
+});
+
+test("rejects unsupported VTU.ng data networks", () => {
+  assert.throws(() => _test.validateVtuNgDataNetwork("unknown"), {
+    code: "invalid-argument",
+  });
+});
