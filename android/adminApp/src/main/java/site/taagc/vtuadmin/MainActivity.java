@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{Color.argb(246,27,48,75),Color.argb(240,5,17,38)});
         bg.setCornerRadii(new float[]{0,0,dp(26),dp(26),dp(26),dp(26),0,0});
-        bg.setStroke(dp(1),Color.argb(190,gold));glass.setBackground(bg);
+        bg.setStroke(dp(1),Color.argb(190, Color.red(gold), Color.green(gold), Color.blue(gold)));glass.setBackground(bg);
         glass.addView(label("🦅  TAAGC VTU",22,gold,true));
         TextView subtitle=label("ADMIN CONTROL CENTRE",10,Color.LTGRAY,true);subtitle.setPadding(0,dp(5),0,dp(18));glass.addView(subtitle);
         addAdminMenuItem(glass,dialog,"⌂","Dashboard",()->showDashboard());
@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
 
     private void addAdminMenuItem(LinearLayout parent,android.app.Dialog dialog,String icon,String title,Runnable action) {
         LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(12),dp(11),dp(10),dp(11));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.argb(65, 255, 255, 255));bg.setCornerRadius(dp(15));bg.setStroke(dp(1),Color.argb(65,gold));item.setBackground(bg);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.argb(65, 255, 255, 255));bg.setCornerRadius(dp(15));bg.setStroke(dp(1),Color.argb(65, Color.red(gold), Color.green(gold), Color.blue(gold)));item.setBackground(bg);
         TextView symbol=label(icon,22,gold,true);symbol.setGravity(Gravity.CENTER);item.addView(symbol,new LinearLayout.LayoutParams(dp(38),dp(38)));
         TextView text=label(title,15,Color.WHITE,true);text.setPadding(dp(10),0,0,0);item.addView(text,new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(5));parent.addView(item,p);
